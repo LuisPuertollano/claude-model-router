@@ -8,7 +8,10 @@
 
 <img src="docs/img/shots/menu-sage.png" alt="Palette Salbeigrün" width="49%"> <img src="docs/img/shots/menu-night.png" alt="Palette Nachtblau" width="49%">
 
-*Echte Screenshots aus der Desktop-App (Menü auf Spanisch): Farben der App, Salbeigrün und Nachtblau.*
+![Terminal, Nachtblau](docs/img/shots/term-night.png)
+![Terminal, dunkles Creme](docs/img/shots/term-cream.png)
+
+*Echte Screenshots (Menü auf Spanisch). Desktop-App: Farben der App, Salbeigrün und Nachtblau. Terminal (Claude Code CLI): Nachtblau und dunkles Creme.*
 
 Die meisten nutzen für alles dasselbe Modell und denselben Aufwand: Bei Einfachem zahlen sie zu viel, bei Schwierigem reicht es nicht. Dieses Plugin löst das:
 

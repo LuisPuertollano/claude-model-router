@@ -8,7 +8,10 @@
 
 <img src="docs/img/shots/menu-sage.png" alt="Palette vert sauge" width="49%"> <img src="docs/img/shots/menu-night.png" alt="Palette bleu nuit" width="49%">
 
-*Vraies captures de l’app de bureau (menu en espagnol) : couleurs de l’app, vert sauge et bleu nuit.*
+![Terminal, bleu nuit](docs/img/shots/term-night.png)
+![Terminal, crème foncé](docs/img/shots/term-cream.png)
+
+*Vraies captures (menu en espagnol). App de bureau : couleurs de l’app, vert sauge et bleu nuit. Terminal (Claude Code CLI) : bleu nuit et crème foncé.*
 
 La plupart des gens utilisent le même modèle et le même effort pour tout : ils paient trop pour le simple et manquent de puissance pour le difficile. Ce plugin règle ça :
 

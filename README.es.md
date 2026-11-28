@@ -8,7 +8,10 @@
 
 <img src="docs/img/shots/menu-sage.png" alt="Paleta verde salvia" width="49%"> <img src="docs/img/shots/menu-night.png" alt="Paleta azul noche" width="49%">
 
-*Capturas reales de la app de escritorio: colores de la app, verde salvia y azul noche.*
+![Terminal, azul noche](docs/img/shots/term-night.png)
+![Terminal, crema oscura](docs/img/shots/term-cream.png)
+
+*Capturas reales. App de escritorio: colores de la app, verde salvia y azul noche. Terminal (Claude Code CLI): azul noche y crema oscura.*
 
 Casi todo el mundo usa el mismo modelo y el mismo esfuerzo para todo: paga de más en lo sencillo y se queda corto en lo difícil. Este plugin lo resuelve:
 

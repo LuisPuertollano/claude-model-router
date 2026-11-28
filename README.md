@@ -8,7 +8,10 @@
 
 <img src="docs/img/shots/menu-sage.png" alt="Sage green palette" width="49%"> <img src="docs/img/shots/menu-night.png" alt="Night blue palette" width="49%">
 
-*Real screenshots from the desktop app (menu in Spanish): the app's colours, sage green and night blue.*
+![Terminal, night blue](docs/img/shots/term-night.png)
+![Terminal, dark cream](docs/img/shots/term-cream.png)
+
+*Real screenshots (menu in Spanish). Desktop app: the app's colours, sage green and night blue. Terminal (Claude Code CLI): night blue and dark cream.*
 
 Most people run everything on the same model and effort: they overpay on simple work and fall short on hard work. This plugin fixes that:
 
