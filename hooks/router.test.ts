@@ -296,3 +296,51 @@ test('no clasifica comandos, mensajes que no escribe la persona ni continuacione
   await $.prompt.submit({ text: 'ahora revisa también el módulo de pagos y sus tests', origin: { kind: 'composer' } } as any)
   expect(calls).toBe(1)
 })
+
+const classifyAs = (on: any, answer: string) => {
+  on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }))
+  on('model.complete', () => ({ value: { isAnswered: true, text: answer, usage } }))
+}
+
+test('suelo de riesgo: lo que toca producción nunca baja de Opus con esfuerzo alto', async ($, on) => {
+  const store = engine(on, { lang: 'es' })
+  classifyAs(on, '{"model":"sonnet","effort":"low","risk":false,"reason":"tarea acotada"}')
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await run($, 'auto')
+  await $.prompt.submit({ text: 'aplica la migración de la tabla de clientes en producción', origin: { kind: 'composer' } } as any)
+  const route = (store['conv:conv-A'] as any).route
+  expect(route).toMatchObject({ model: 'opus', effort: 'high' })
+  expect(route.reason).toContain('riesgo')
+})
+
+test('suelo de riesgo: también cuando lo marca el clasificador', async ($, on) => {
+  const store = engine(on)
+  classifyAs(on, '{"model":"haiku","effort":"low","risk":true,"reason":"r"}')
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await run($, 'auto')
+  await $.prompt.submit({ text: 'revisa si este cambio de permisos del bucket está bien', origin: { kind: 'composer' } } as any)
+  expect((store['conv:conv-A'] as any).route).toMatchObject({ model: 'opus', effort: 'high' })
+})
+
+test('sin riesgo, el suelo no toca la propuesta', async ($, on) => {
+  const store = engine(on)
+  classifyAs(on, '{"model":"sonnet","effort":"low","risk":false,"reason":"r"}')
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await run($, 'auto')
+  await $.prompt.submit({ text: 'renombra la función parseDate a parseIsoDate en utils', origin: { kind: 'composer' } } as any)
+  expect((store['conv:conv-A'] as any).route).toMatchObject({ model: 'sonnet', effort: 'low', reason: 'r' })
+})
+
+test('suelo de riesgo: un subagente con una tarea arriesgada no baja de Opus', async ($, on) => {
+  engine(on, { 'conv:conv-A': { mode: 'auto', route: { model: 'opus', effort: 'high', reason: 'r', isPinned: false } } })
+  on('model.complete', () => ({ value: { isAnswered: true, text: 'haiku', usage } }))
+  const seen: (string | undefined)[] = []
+  on('tool.call', (_: unknown, e: any) => {
+    if (e.tool === 'Agent') seen.push(e.model)
+    return { result: {} }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'Agent', description: 'limpiar', prompt: 'ejecuta DROP TABLE sessions en la base de datos' })
+  await $.tool.call({ tool: 'Agent', description: 'resumir', prompt: 'resume el README' })
+  expect(seen).toEqual(['opus', 'haiku'])
+})

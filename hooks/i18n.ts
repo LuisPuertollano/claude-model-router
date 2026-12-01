@@ -29,6 +29,7 @@ export type Strings = {
   unavailable: (wanted: string, used: string) => string
   offWarn: string
   subagent: (task: string, model: string) => string
+  riskFloor: string
   suggested: string
   switchCost: (tokens: string, usd: string) => string
   apply: string
@@ -69,6 +70,7 @@ const es: Strings = {
   unavailable: (w, u) => `${w} no está disponible en tu cuenta: uso ${u}.`,
   offWarn: 'Ojo: al apagar vuelve el modelo de la app y se reprocesa el contexto.',
   subagent: (d, m) => `Subagente «${d}» → ${m}`,
+  riskFloor: 'riesgo: mínimo Opus',
   suggested: 'Sugerido',
   switchCost: (k, usd) => `cambiar reprocesa ~${k} tokens de contexto (≈$${usd})`,
   apply: 'Cambiar',
@@ -120,6 +122,7 @@ const en: Strings = {
   unavailable: (w, u) => `${w} is not available on your account: using ${u}.`,
   offWarn: "Heads up: turning it off brings back the app's model and re-processes the context.",
   subagent: (d, m) => `Subagent “${d}” → ${m}`,
+  riskFloor: 'risky: at least Opus',
   suggested: 'Suggested',
   switchCost: (k, usd) => `switching re-processes ~${k} context tokens (≈$${usd})`,
   apply: 'Switch',
@@ -171,6 +174,7 @@ const de: Strings = {
   unavailable: (w, u) => `${w} ist für dein Konto nicht verfügbar: ich nehme ${u}.`,
   offWarn: 'Achtung: Ausschalten bringt das Modell der App zurück und verarbeitet den Kontext neu.',
   subagent: (d, m) => `Subagent „${d}“ → ${m}`,
+  riskFloor: 'riskant: mindestens Opus',
   suggested: 'Vorschlag',
   switchCost: (k, usd) => `Wechsel verarbeitet ~${k} Kontext-Tokens neu (≈$${usd})`,
   apply: 'Wechseln',
@@ -222,6 +226,7 @@ const fr: Strings = {
   unavailable: (w, u) => `${w} n’est pas disponible pour ton compte : j’utilise ${u}.`,
   offWarn: "Attention : désactiver rétablit le modèle de l'app et retraite le contexte.",
   subagent: (d, m) => `Sous-agent « ${d} » → ${m}`,
+  riskFloor: 'risqué : au moins Opus',
   suggested: 'Suggéré',
   switchCost: (k, usd) => `changer retraite ~${k} tokens de contexte (≈$${usd})`,
   apply: 'Changer',

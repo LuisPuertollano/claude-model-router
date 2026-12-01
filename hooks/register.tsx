@@ -61,17 +61,48 @@ Effort: stop at the first "yes".
 4. Otherwise -> medium
 Never use max.
 
+Risk: answer "risk":true when a mistake could do harm that is hard to undo: production systems or deploys, deleting or migrating real data, security, credentials or permissions, money, contracts, taxes, legal or medical matters. Otherwise "risk":false.
+
 If the message is a short continuation of what came before ("yes", "do it", "go on", "ok", a small correction, in any language), answer {"same":true}.
 
 Answer ONLY with one line of JSON:
-{"model":"haiku|sonnet|opus|fable","effort":"low|medium|high|xhigh","reason":"reason in LANGUAGE, at most 10 words"}`
+{"model":"haiku|sonnet|opus|fable","effort":"low|medium|high|xhigh","risk":true|false,"reason":"reason in LANGUAGE, at most 10 words"}`
 
 const SUB_RULES = `You choose the model for a Claude subagent. Answer with ONE word: haiku, sonnet or opus.
 - haiku: only reads and reports: find files or code, read logs or test output, summarize documents, gather data from the web. Mistakes are easy to spot.
 - sonnet: scoped work with clear instructions: apply well-specified changes, review a diff against given criteria, draft from a template, research one concrete question.
 - opus: needs its own judgment or several chained decisions: design, debug something with no known cause, broad code changes, analysis whose conclusions matter.`
 
-type Classified = { same: true } | { model: Tier; effort: Effort; reason: string }
+type Classified = { same: true } | { model: Tier; effort: Effort; reason: string; risk: boolean }
+
+// --- Suelos de riesgo ---------------------------------------------------------------
+// Si un error sería caro o difícil de deshacer, el enrutador nunca elige menos que Opus
+// con esfuerzo alto, diga lo que diga el clasificador (o lo que aprendió de ejemplos).
+// Lo marcan el propio clasificador ("risk") o estas palabras, en los cuatro idiomas del menú.
+// Solo sube: tu elección a mano siempre manda.
+const RISKY = new RegExp(
+  [
+    String.raw`rm\s+-rf`,
+    String.raw`\b(drop|truncate)\s+(table|database|schema)\b`,
+    String.raw`\bdelete\s+from\b`,
+    String.raw`push\s+(--force|-f)\b|force[- ]push`,
+    String.raw`\b(producci[oó]n|production|produktion|en prod|in prod|to prod)`,
+    String.raw`\b(contrase[nñ]as?|passwor(d|t)s?|mots? de passe|credentials?|credenciales|api[- ]?keys?|secrets?\b|tokens? de acceso|access tokens?)`,
+    String.raw`\b(contratos?\b|contracts?\b|vertr(a|ä)g|contrats?\b|impuestos|taxes\b|steuer|imp[oô]ts?\b|n[oó]minas?\b|payroll)`,
+    String.raw`\b(dosis\b|dosage|dosierung|posologie)`,
+  ].join('|'),
+  'i',
+)
+
+const MIN_EFFORT: Effort = 'high'
+
+/** Sube la propuesta al suelo de riesgo si hace falta. Devuelve si lo hizo. */
+function applyFloor(c: { model: Tier; effort: Effort; risk: boolean }, text: string): { model: Tier; effort: Effort; isFloored: boolean } {
+  if (!c.risk && !RISKY.test(text)) return { model: c.model, effort: c.effort, isFloored: false }
+  const model: Tier = RANK[c.model] < RANK.opus ? 'opus' : c.model
+  const effort: Effort = EFFORTS.indexOf(c.effort) < EFFORTS.indexOf(MIN_EFFORT) ? MIN_EFFORT : c.effort
+  return { model, effort, isFloored: model !== c.model || effort !== c.effort }
+}
 
 const parse = (text: string): Classified | null => {
   const m = text.match(/\{[\s\S]*\}/)
@@ -83,7 +114,7 @@ const parse = (text: string): Classified | null => {
     const effort = j.effort as Effort
     if (!TIERS.includes(model) || !EFFORTS.includes(effort)) return null
     const reason = typeof j.reason === 'string' ? j.reason.slice(0, 90) : ''
-    return { model, effort: effort === 'max' ? 'xhigh' : effort, reason }
+    return { model, effort: effort === 'max' ? 'xhigh' : effort, reason, risk: j.risk === true }
   } catch {
     return null
   }
@@ -402,7 +433,9 @@ export const register: Register = on => {
     if (c && !('same' in c)) await update($, lastPromptAtom, () => e.text)
     if (!c || 'same' in c) return next(e)
     const isFirst = await isFresh($)
-    const proposal: Route = { model: await usable($, c.model), effort: c.effort, reason: c.reason, isPinned: false, isFirst }
+    const f = applyFloor(c, e.text)
+    const reason = f.isFloored ? `${(await t($)).riskFloor} · ${c.reason}` : c.reason
+    const proposal: Route = { model: await usable($, f.model), effort: f.effort, reason, isPinned: false, isFirst }
 
     if (isFirst) {
       // Primer mensaje: todavía no hay caché, cambiar no cuesta nada extra.
@@ -420,7 +453,7 @@ export const register: Register = on => {
     // Conversación en marcha: nunca se cambia solo. Solo se sugiere subir de modelo
     // cuando la tarea lo pide; bajar no compensa reprocesar todo el contexto.
     const cur = await current($)
-    const needsMore = cur !== null && RANK[c.model] > RANK[cur]
+    const needsMore = cur !== null && RANK[f.model] > RANK[cur]
     await update($, pendingAtom, () => (needsMore ? proposal : null))
     if (needsMore) await update($, hiddenAtom, () => false)
     return next(e)
@@ -473,6 +506,9 @@ export const register: Register = on => {
     if (!model) return next(e)
     const cap = await current($)
     if (cap && RANK[model] > RANK[cap]) model = cap
+    // Suelo de riesgo: una tarea arriesgada no baja de Opus (ni del modelo de la conversación).
+    if (RISKY.test(`${e.description}
+${e.prompt}`) && RANK[model] < RANK.opus) model = cap && RANK[cap] < RANK.opus ? cap : 'opus'
     if (model === 'fable') model = 'opus'
     model = await usable($, model)
     $.ui.toast((await t($)).subagent(e.description, LABEL[model]))

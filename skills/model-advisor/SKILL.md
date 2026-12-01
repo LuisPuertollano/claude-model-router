@@ -23,6 +23,8 @@ Anthropic's guide: models know different amounts; effort is how hard they try. E
 
 Quick test for Sonnet: *can the person say what "done" looks like in one sentence?* If yes, Sonnet is enough.
 
+**Risk floor:** if a mistake would be hard to undo (production systems or deploys, deleting or migrating real data, security, credentials or permissions, money, contracts, taxes, legal or medical matters), never recommend less than **Opus with high effort**, however simple the task looks.
+
 ## 2. Pick the effort (stop at the first yes)
 
 1. Back-and-forth with the person, or a simple task? → **low**
