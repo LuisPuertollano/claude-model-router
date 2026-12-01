@@ -61,6 +61,8 @@ declare module 'claude-code' {
       ctx: number
       /** Modelo que respondió la última petición del hilo principal. */
       lastModel: string | null
+      /** Cuánto dura lo último que el hilo principal escribió en caché (cambia el precio de cambiar de modelo). */
+      cacheTtl: '5m' | '1h' | null
       /** Último mensaje clasificado, para recordar tu decisión si corriges al enrutador. */
       lastPrompt: string | null
       /** Gasto de esta conversación frente a usar siempre Opus. */

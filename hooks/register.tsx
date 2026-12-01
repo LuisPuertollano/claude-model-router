@@ -26,6 +26,7 @@ const menuAtom = atom({ plugin: 'model-router', key: 'isMenuOpen' } as const, fa
 const paletteAtom = atom({ plugin: 'model-router', key: 'palette' } as const, null)
 const ctxAtom = atom({ plugin: 'model-router', key: 'ctx' } as const, 0)
 const lastModelAtom = atom({ plugin: 'model-router', key: 'lastModel' } as const, null)
+const cacheTtlAtom = atom({ plugin: 'model-router', key: 'cacheTtl' } as const, null)
 const lastPromptAtom = atom({ plugin: 'model-router', key: 'lastPrompt' } as const, null)
 const spendAtom = atom({ plugin: 'model-router', key: 'spend' } as const, { usd: 0, opusUsd: 0 })
 const learnedAtom = atom({ plugin: 'model-router', key: 'learned' } as const, 0)
@@ -182,7 +183,8 @@ async function isFresh($: EngineInterface) {
 async function costNote($: EngineInterface, to: Tier) {
   const ctx = await read($, ctxAtom)
   if (ctx === 0 || (await isFresh($))) return ''
-  return (await t($)).switchCost(fmtK(ctx), cacheWriteUsd(to, ctx).toFixed(2))
+  const ttl = (await read($, cacheTtlAtom)) ?? '5m'
+  return (await t($)).switchCost(fmtK(ctx), cacheWriteUsd(to, ctx, ttl).toFixed(2))
 }
 
 async function current($: EngineInterface): Promise<Tier | null> {
@@ -438,6 +440,8 @@ export const register: Register = on => {
       const ctx = u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens
       await update($, ctxAtom, () => ctx)
       await update($, lastModelAtom, () => u.model)
+      if (u.ephemeral_1h_input_tokens) await update($, cacheTtlAtom, () => '1h')
+      else if (u.ephemeral_5m_input_tokens) await update($, cacheTtlAtom, () => '5m')
       const tier = tierOf(u.model)
       if (tier) {
         await addSpend($, costUsd(tier, u), costUsd('opus', u))

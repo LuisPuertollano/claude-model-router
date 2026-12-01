@@ -223,7 +223,12 @@ test('el gasto se calcula con una sola tabla de precios', async () => {
   expect(costUsd('opus', u)).toBe(4)
   expect(costUsd('sonnet', { input_tokens: 0, output_tokens: 1_000_000 })).toBe(10)
   expect(cacheWriteUsd('opus', 1_000_000)).toBe(5)
+  expect(cacheWriteUsd('opus', 1_000_000, '1h')).toBe(8)
+  // Lo que Claude Code escribe con 1 hora cuesta 2 × la entrada; el resto, 1,25 ×.
+  expect(costUsd('sonnet', { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 2_000_000, ephemeral_1h_input_tokens: 1_000_000 })).toBe(6.5)
   expect(Math.round(costUsd('haiku', { input_tokens: 200_000, output_tokens: 0 }) * 1000)).toBe(100)
+  // Por encima de 100K también las lecturas de caché cuestan 5 × (0,05 $/MTok en vez de 0,01).
+  expect(Math.round(costUsd('haiku', { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 1_000_000 }) * 100)).toBe(5)
 })
 
 test('el menú muestra lo gastado frente a usar siempre Opus', async ($, on) => {
