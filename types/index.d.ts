@@ -63,6 +63,8 @@ declare module 'claude-code' {
       lastModel: string | null
       /** Cuánto dura lo último que el hilo principal escribió en caché (cambia el precio de cambiar de modelo). */
       cacheTtl: '5m' | '1h' | null
+      /** Cuándo empezó la última petición del hilo principal ($.clock.now()): de ahí cuenta la vida de la caché. */
+      lastAt: number | null
       /** Último mensaje clasificado, para recordar tu decisión si corriges al enrutador. */
       lastPrompt: string | null
       /** Gasto de esta conversación frente a usar siempre Opus. */

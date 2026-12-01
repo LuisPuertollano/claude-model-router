@@ -6,10 +6,17 @@ const usage = { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, c
 
 const run = ($: any, args: string): Promise<{ text?: string }> => $.command.run({ command: 'modelo', args })
 
+// Reloj y mensajes de la conversación, que cada test puede mover.
+const clock = { now: 0 }
+let messages: { role: string }[] = []
+
 const engine = (on: any, saved: Record<string, unknown> = {}, language?: string) => {
   const store: Record<string, unknown> = { ...saved }
+  clock.now = 1_000_000
+  messages = []
   on('session.id', () => ({ value: 'conv-A' }))
-  on('session.messages', () => ({ value: [] }))
+  on('session.messages', () => ({ value: messages }))
+  on('clock.now', () => ({ value: clock.now }))
   on('settings.read', () => ({ value: language ? { language } : {} }))
   on('ui.toast', () => ({ value: undefined }))
   on('store.get', (_: unknown, e: any) => ({ value: store[e.key] }))
@@ -374,4 +381,65 @@ test('lo que gastan los subagentes cuenta en el gasto de la conversación', asyn
   expect(Math.round(spend.usd * 100)).toBe(850)
   expect(Math.round(spend.opusUsd * 100)).toBe(1200)
   expect((store['conv:conv-A'] as any).route.model).toBe('opus') // el subagente no cambia el modelo de la conversación
+})
+
+// Una conversación en marcha (ya hay respuestas) con el reloj bajo control.
+const ongoing = (on: any) => {
+  messages = [{ role: 'user' }, { role: 'assistant' }]
+  on('turn.step', async function* (_: unknown, e: any) {
+    return {
+      turnId: e.turnId,
+      index: e.index,
+      answer: '',
+      toolUses: [],
+      stopReason: 'end_turn',
+      usage: {
+        input_tokens: 10,
+        output_tokens: 10,
+        cache_read_input_tokens: 50_000,
+        cache_creation_input_tokens: 1000,
+        ephemeral_5m_input_tokens: 0,
+        ephemeral_1h_input_tokens: 1000,
+        model: 'claude-opus-5-5',
+      },
+    }
+  })
+}
+const drain = async ($: any, e: any) => {
+  const g = $.turn.step(e)
+  for (;;) if ((await g.next()).done) return
+}
+
+test('con la caché viva, en auto no baja de modelo a mitad de conversación', async ($, on) => {
+  const store = engine(on, { 'conv:conv-A': { mode: 'auto', route: { model: 'opus', effort: 'high', reason: 'r', isPinned: false } } })
+  ongoing(on)
+  classifyAs(on, '{"model":"sonnet","effort":"low","risk":false,"reason":"r"}')
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await drain($, { turnId: 't', index: 0, model: 'opus', messageCount: 2 })
+  clock.now += 30 * 60_000 // media hora: la caché de 1 hora sigue viva
+  await $.prompt.submit({ text: 'ahora escribe el texto del changelog para esta versión', origin: { kind: 'composer' } } as any)
+  expect((store['conv:conv-A'] as any).route.model).toBe('opus')
+})
+
+test('con la caché caducada, en auto cambia de modelo sin coste extra', async ($, on) => {
+  const store = engine(on, { 'conv:conv-A': { mode: 'auto', route: { model: 'opus', effort: 'high', reason: 'r', isPinned: false } } })
+  ongoing(on)
+  classifyAs(on, '{"model":"sonnet","effort":"low","risk":false,"reason":"r"}')
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await drain($, { turnId: 't', index: 0, model: 'opus', messageCount: 2 })
+  clock.now += 62 * 60_000 // la caché de 1 hora (más el minuto de margen) ya caducó
+  await $.prompt.submit({ text: 'ahora escribe el texto del changelog para esta versión', origin: { kind: 'composer' } } as any)
+  expect((store['conv:conv-A'] as any).route).toMatchObject({ model: 'sonnet', effort: 'low' })
+})
+
+test('con la caché caducada, fijar un modelo avisa de que no cuesta más', async ($, on) => {
+  engine(on, { lang: 'es', 'conv:conv-A': { mode: 'sugerir', route: null } })
+  ongoing(on)
+  on('model.complete', () => ({ value: { isAnswered: true, text: '.', usage } })) // todos los modelos disponibles
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await drain($, { turnId: 't', index: 0, model: 'opus', messageCount: 2 })
+  expect((await run($, 'sonnet')).text).toContain('reprocesa')
+  await run($, 'opus')
+  clock.now += 62 * 60_000
+  expect((await run($, 'sonnet')).text).toContain('la caché ya caducó')
 })

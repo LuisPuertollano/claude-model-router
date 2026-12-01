@@ -11,10 +11,14 @@ import { cacheWriteUsd, costUsd } from './prices'
 // su modo y su modelo, y una conversación nueva empieza apagada. El idioma de la
 // interfaz es una preferencia global.
 //
-// Regla de coste: cambiar de modelo (o de esfuerzo) a mitad de conversación obliga
-// a reprocesar todo el contexto sin caché. Por eso el cambio automático solo ocurre
-// en el PRIMER mensaje; después solo se sugiere, con los tokens que costaría, y se
-// aplica únicamente si la persona lo pide.
+// Regla de coste: cambiar de modelo a mitad de conversación obliga a reprocesar todo el
+// contexto sin caché (la caché es de cada modelo). Por eso el cambio automático solo ocurre
+// cuando no hay caché que perder: en el PRIMER mensaje o cuando la caché ya caducó (dura
+// 5 minutos o 1 hora). Si no, solo se sugiere subir, con lo que costaría, y se aplica
+// únicamente si la persona lo pide.
+// Cambiar de esfuerzo NO reprocesa: Claude Code lo envía con cada mensaje. Medido el
+// 2026-12-01 con `claude -p --resume`: tras pasar de low a high, 86 351 tokens se leyeron
+// de la caché y solo se escribieron los 2 612 nuevos.
 
 const routeAtom = atom({ plugin: 'model-router', key: 'route' } as const, null)
 const pendingAtom = atom({ plugin: 'model-router', key: 'pending' } as const, null)
@@ -27,6 +31,7 @@ const paletteAtom = atom({ plugin: 'model-router', key: 'palette' } as const, nu
 const ctxAtom = atom({ plugin: 'model-router', key: 'ctx' } as const, 0)
 const lastModelAtom = atom({ plugin: 'model-router', key: 'lastModel' } as const, null)
 const cacheTtlAtom = atom({ plugin: 'model-router', key: 'cacheTtl' } as const, null)
+const lastAtAtom = atom({ plugin: 'model-router', key: 'lastAt' } as const, null)
 const lastPromptAtom = atom({ plugin: 'model-router', key: 'lastPrompt' } as const, null)
 const spendAtom = atom({ plugin: 'model-router', key: 'spend' } as const, { usd: 0, opusUsd: 0 })
 const learnedAtom = atom({ plugin: 'model-router', key: 'learned' } as const, 0)
@@ -211,9 +216,23 @@ async function isFresh($: EngineInterface) {
   return (await $.session.messages()).every(m => m.role !== 'assistant')
 }
 
+// ¿La caché de esta conversación ya caducó? Dura 5 minutos o 1 hora (lo dice el uso de cada
+// petición) desde que empezó la última petición que la leyó o escribió. Caducada, el contexto se
+// vuelve a procesar entero se cambie o no de modelo: cambiar no cuesta nada más.
+// Un minuto de margen: más vale creerla viva de más que cobrar un cambio sin avisar.
+// Fuente: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+const COLD_MARGIN_MS = 60_000
+async function isCold($: EngineInterface) {
+  const ttl = await read($, cacheTtlAtom)
+  const at = await read($, lastAtAtom)
+  if (!ttl || at === null) return false
+  return (await $.clock.now()) - at > (ttl === '1h' ? 3_600_000 : 300_000) + COLD_MARGIN_MS
+}
+
 async function costNote($: EngineInterface, to: Tier) {
   const ctx = await read($, ctxAtom)
   if (ctx === 0 || (await isFresh($))) return ''
+  if (await isCold($)) return (await t($)).coldFree
   const ttl = (await read($, cacheTtlAtom)) ?? '5m'
   return (await t($)).switchCost(fmtK(ctx), cacheWriteUsd(to, ctx, ttl).toFixed(2))
 }
@@ -432,13 +451,16 @@ export const register: Register = on => {
     const c = r.isAnswered ? parse(r.text) : null
     if (c && !('same' in c)) await update($, lastPromptAtom, () => e.text)
     if (!c || 'same' in c) return next(e)
-    const isFirst = await isFresh($)
+    // Cambiar es gratis en el primer mensaje (aún no hay caché) y cuando la caché ya caducó.
+    const isFree = (await isFresh($)) || (await isCold($))
     const f = applyFloor(c, e.text)
     const reason = f.isFloored ? `${(await t($)).riskFloor} · ${c.reason}` : c.reason
-    const proposal: Route = { model: await usable($, f.model), effort: f.effort, reason, isPinned: false, isFirst }
+    const proposal: Route = { model: await usable($, f.model), effort: f.effort, reason, isPinned: false, isFirst: isFree }
 
-    if (isFirst) {
-      // Primer mensaje: todavía no hay caché, cambiar no cuesta nada extra.
+    if (isFree) {
+      // Sin caché que perder: se aplica (auto) o se sugiere (sugerir), suba o baje.
+      // Con la caché caducada y el mismo modelo, no hay nada que proponer.
+      if (!(await isFresh($)) && (await current($)) === proposal.model) return next(e)
       if (mode === 'auto') {
         await update($, routeAtom, () => proposal)
         await update($, pendingAtom, () => null)
@@ -474,6 +496,7 @@ export const register: Register = on => {
     const route = await read($, routeAtom)
     const mode = await read($, modeAtom)
     const effort = await read($, effortAtom)
+    const at = await $.clock.now()
     const res = yield* next(
       route && mode !== 'off' ? { ...e, model: route.model, effort: route.effort } : effort ? { ...e, effort } : e,
     )
@@ -482,6 +505,7 @@ export const register: Register = on => {
       const ctx = u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens
       await update($, ctxAtom, () => ctx)
       await update($, lastModelAtom, () => u.model)
+      await update($, lastAtAtom, () => at)
       if (u.ephemeral_1h_input_tokens) await update($, cacheTtlAtom, () => '1h')
       else if (u.ephemeral_5m_input_tokens) await update($, cacheTtlAtom, () => '5m')
       const tier = tierOf(u.model)

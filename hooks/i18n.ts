@@ -32,6 +32,7 @@ export type Strings = {
   riskFloor: string
   suggested: string
   switchCost: (tokens: string, usd: string) => string
+  coldFree: string
   apply: string
   keep: string
   cmdMode: (mode: Mode) => string
@@ -73,6 +74,7 @@ const es: Strings = {
   riskFloor: 'riesgo: mínimo Opus',
   suggested: 'Sugerido',
   switchCost: (k, usd) => `cambiar reprocesa ~${k} tokens de contexto (≈$${usd})`,
+  coldFree: 'la caché ya caducó: cambiar no cuesta más',
   apply: 'Cambiar',
   keep: 'Seguir igual',
   cmdMode: m =>
@@ -125,6 +127,7 @@ const en: Strings = {
   riskFloor: 'risky: at least Opus',
   suggested: 'Suggested',
   switchCost: (k, usd) => `switching re-processes ~${k} context tokens (≈$${usd})`,
+  coldFree: 'the cache has expired: switching costs nothing extra',
   apply: 'Switch',
   keep: 'Keep',
   cmdMode: m =>
@@ -177,6 +180,7 @@ const de: Strings = {
   riskFloor: 'riskant: mindestens Opus',
   suggested: 'Vorschlag',
   switchCost: (k, usd) => `Wechsel verarbeitet ~${k} Kontext-Tokens neu (≈$${usd})`,
+  coldFree: 'Cache abgelaufen: Wechseln kostet nichts extra',
   apply: 'Wechseln',
   keep: 'Beibehalten',
   cmdMode: m =>
@@ -229,6 +233,7 @@ const fr: Strings = {
   riskFloor: 'risqué : au moins Opus',
   suggested: 'Suggéré',
   switchCost: (k, usd) => `changer retraite ~${k} tokens de contexte (≈$${usd})`,
+  coldFree: 'le cache a expiré : changer ne coûte rien de plus',
   apply: 'Changer',
   keep: 'Garder',
   cmdMode: m =>

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0 — 2026-12-01
+
+- Free switch when the cache has expired. The prompt cache lives 5 minutes or 1 hour (each request reports which; Claude Code usually writes with 1 hour) from the start of the last request that used it. Once it has expired, the whole context is re-processed whether or not the model changes, so Auto mode may switch, up or down, and Suggest mode may propose it, as on the first message. One minute of margin, so a live cache is never taken for an expired one. Source: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+- Pinning a model then says "the cache has expired: switching costs nothing extra" instead of a cost estimate.
+- Measured: changing only the effort does not re-process the context, because Claude Code sends effort with each message (after going from low to high, 86,351 tokens were read from the cache and only the 2,612 new ones written). The menu's note that effort changes cost nothing stays.
+
 ## 1.2.0 — 2026-12-01
 
 - The Spend row now includes what subagents spend (against Opus, the model they would inherit if everything always ran on Opus). Before, only the main thread and the classifier counted, so a conversation that used subagents showed less than it really cost.
