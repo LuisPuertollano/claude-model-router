@@ -84,6 +84,21 @@ Each classified message costs one short Haiku 5.5 call: about $0.00015, and abou
 - Cost estimates use list prices; on a subscription it counts in tokens, not money.
 - Turning the router off mid-conversation brings back the app's model, which also re-processes the context. The mod warns you.
 
+## Compared with similar plugins
+
+What each README says (checked 2026-12-01; "—" means it does not say). Pick the one that fits how you work.
+
+| | model-router | [AutoMode](https://github.com/mralexivy/AutoMode) | [laya-router](https://github.com/marcreichel/laya-router) |
+| --- | --- | --- | --- |
+| How it classifies | One Haiku call | Rules plus 2–4 Haiku judge calls | A local classifier (Docker service) |
+| Switches mid-conversation | Only when it costs nothing extra (first message, expired cache); otherwise suggests | Yes, and shows when a switch pays back | No: first prompt only; later it suggests |
+| Risk floor | Yes: Opus, high effort | Yes | — |
+| Spend shown | Against always Opus | Against the starting model | — |
+| Learns from your corrections | Yes, your last 20 | Learns from its own sessions | Logs your `/model` switches for calibration |
+| Published benchmark | 39 cases, [results](docs/verification.md) | Yes | — |
+| Extra to install | Nothing | Nothing | Docker |
+| Chat and Cowork | Advisor skill | — | — |
+
 ## License
 
 MIT

@@ -84,6 +84,21 @@ Chaque message classé coûte un court appel à Haiku 5.5 : environ 0,00015 $, e
 - L’estimation de coût utilise les prix catalogue ; avec un abonnement, ça compte en tokens, pas en argent.
 - Désactiver le routeur en cours de conversation rétablit le modèle de l’app, ce qui retraite aussi le contexte. Le mod prévient.
 
+## Comparé aux plugins semblables
+
+Ce que dit le README de chacun (vérifié le 2026-12-01 ; « — » veut dire qu’il ne le dit pas). Choisis celui qui convient à ta façon de travailler.
+
+| | model-router | [AutoMode](https://github.com/mralexivy/AutoMode) | [laya-router](https://github.com/marcreichel/laya-router) |
+| --- | --- | --- | --- |
+| Comment il classe | Un appel à Haiku | Des règles et 2 à 4 appels à Haiku comme juge | Un classifieur local (service Docker) |
+| Change en cours de conversation | Seulement quand ça ne coûte rien de plus (premier message, cache expiré) ; sinon il suggère | Oui, et montre quand ça vaut le coup | Non : premier message seulement ; ensuite il suggère |
+| Plancher de risque | Oui : Opus, effort élevé | Oui | — |
+| Coût affiché | Par rapport à toujours Opus | Par rapport au modèle de départ | — |
+| Apprend de tes corrections | Oui, tes 20 dernières | Apprend de ses propres sessions | Note tes changements avec `/model` pour calibrer |
+| Benchmark publié | 39 cas, [résultats](docs/verification.md) | Oui | — |
+| À installer en plus | Rien | Rien | Docker |
+| Chat et Cowork | Skill de conseil | — | — |
+
 ## Licence
 
 MIT

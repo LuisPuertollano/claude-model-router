@@ -84,6 +84,21 @@ Jede eingeordnete Nachricht kostet einen kurzen Aufruf von Haiku 5.5: etwa 0,000
 - Die Kostenschätzung nutzt Listenpreise; im Abo zählt sie in Tokens, nicht in Geld.
 - Den Router mitten in der Unterhaltung auszuschalten bringt das Modell der App zurück und verarbeitet den Kontext ebenfalls neu. Die Mod warnt davor.
 
+## Im Vergleich mit ähnlichen Plugins
+
+Was das README des jeweiligen Projekts sagt (geprüft am 2026-12-01; „—“ heißt: steht dort nicht). Nimm das, was zu deiner Arbeitsweise passt.
+
+| | model-router | [AutoMode](https://github.com/mralexivy/AutoMode) | [laya-router](https://github.com/marcreichel/laya-router) |
+| --- | --- | --- | --- |
+| Wie es einordnet | Ein Haiku-Aufruf | Regeln und 2–4 Haiku-Aufrufe als Richter | Ein lokaler Klassifizierer (Docker-Dienst) |
+| Wechselt mitten in der Unterhaltung | Nur wenn es nichts extra kostet (erste Nachricht, abgelaufener Cache); sonst Vorschlag | Ja, und zeigt, wann es sich lohnt | Nein: nur die erste Nachricht; danach Vorschläge |
+| Risiko-Untergrenze | Ja: Opus, hoher Aufwand | Ja | — |
+| Angezeigte Kosten | Gegenüber immer Opus | Gegenüber dem Startmodell | — |
+| Lernt aus deinen Korrekturen | Ja, deine letzten 20 | Lernt aus eigenen Sitzungen | Protokolliert deine `/model`-Wechsel zur Kalibrierung |
+| Veröffentlichter Benchmark | 39 Fälle, [Ergebnisse](docs/verification.md) | Ja | — |
+| Zusätzlich zu installieren | Nichts | Nichts | Docker |
+| Chat und Cowork | Berater-Skill | — | — |
+
 ## Lizenz
 
 MIT
