@@ -461,7 +461,16 @@ export const register: Register = on => {
 
   // --- 2. Aplicar el modelo de ESTA conversación a cada petición del hilo principal
   on('turn.step', async function* ($, e, next) {
-    if (e.agentId !== undefined) return yield* next(e)
+    if (e.agentId !== undefined) {
+      // Subagente: su modelo no se toca aquí, pero lo que gasta cuenta en esta conversación
+      // (frente a Opus, el modelo que heredaría si todo fuera siempre con Opus).
+      const res = yield* next(e)
+      const tier = res.usage ? tierOf(res.usage.model) : null
+      if (res.usage && tier && (await read($, modeAtom)) !== 'off') {
+        await addSpend($, costUsd(tier, res.usage), costUsd('opus', res.usage))
+      }
+      return res
+    }
     const route = await read($, routeAtom)
     const mode = await read($, modeAtom)
     const effort = await read($, effortAtom)

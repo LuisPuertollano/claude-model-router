@@ -344,3 +344,34 @@ test('suelo de riesgo: un subagente con una tarea arriesgada no baja de Opus', a
   await $.tool.call({ tool: 'Agent', description: 'resumir', prompt: 'resume el README' })
   expect(seen).toEqual(['opus', 'haiku'])
 })
+
+test('lo que gastan los subagentes cuenta en el gasto de la conversación', async ($, on) => {
+  const store = engine(on, { 'conv:conv-A': { mode: 'auto', route: { model: 'opus', effort: 'high', reason: 'r', isPinned: false } } })
+  const big = { input_tokens: 1_000_000, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
+  on('turn.step', async function* (_: unknown, e: any) {
+    return {
+      turnId: e.turnId,
+      index: e.index,
+      answer: '',
+      toolUses: [],
+      stopReason: 'end_turn',
+      usage: { ...big, model: e.agentId ? 'claude-haiku-5-5' : 'claude-opus-5-5' },
+    }
+  })
+  const step = async (e: any) => {
+    const g = ($ as any).turn.step(e)
+    for (;;) {
+      const r = await g.next()
+      if (r.done) return r.value
+    }
+  }
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await step({ turnId: 't', index: 0, model: 'opus', messageCount: 1 })
+  await step({ turnId: 't', index: 1, model: 'haiku', messageCount: 1, agentId: 'a1' })
+  await step({ turnId: 't', index: 2, model: 'opus', messageCount: 2 }) // guarda
+  const spend = (store['conv:conv-A'] as any).spend
+  // Opus 1M de entrada = $4, dos veces; Haiku 1M (pasa de 100K, ×5) = $0,50.
+  expect(Math.round(spend.usd * 100)).toBe(850)
+  expect(Math.round(spend.opusUsd * 100)).toBe(1200)
+  expect((store['conv:conv-A'] as any).route.model).toBe('opus') // el subagente no cambia el modelo de la conversación
+})

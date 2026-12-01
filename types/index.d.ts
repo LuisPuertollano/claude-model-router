@@ -21,11 +21,11 @@ export type Saved = {
   route: Route | null
   /** Esfuerzo elegido sin fijar modelo: se aplica al modelo de la app. Ausente en datos de antes de la 0.7.1. */
   effort?: Effort | null
-  /** Gasto del hilo principal en esta conversación. Ausente en datos de antes de la 1.0. */
+  /** Gasto de esta conversación. Ausente en datos de antes de la 1.0; sin subagentes antes de la 1.2. */
   spend?: Spend
 }
 
-/** Lo gastado en una conversación y lo que habría costado lo mismo siempre con Opus, en dólares. */
+/** Lo gastado en una conversación (hilo principal, subagentes y clasificador) y lo que habría costado lo mismo siempre con Opus, en dólares. */
 export type Spend = { usd: number; opusUsd: number }
 
 /** Una decisión tuya que corrige al enrutador: se guarda en $.store (`decisions`) y se da como ejemplo al clasificador. */
