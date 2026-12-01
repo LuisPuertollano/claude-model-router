@@ -443,3 +443,20 @@ test('con la caché caducada, fijar un modelo avisa de que no cuesta más', asyn
   clock.now += 62 * 60_000
   expect((await run($, 'sonnet')).text).toContain('la caché ya caducó')
 })
+
+test('/modelo bench mide el clasificador con los casos publicados', async ($, on) => {
+  engine(on)
+  // Un clasificador que siempre dice Opus: acierta lo de Opus y lo arriesgado, se pasa en lo barato.
+  on('model.complete', (_: unknown, e: any) => ({
+    value: {
+      isAnswered: true,
+      text: e.prompt.includes('Current route: opus') ? '{"same":true}' : '{"model":"opus","effort":"medium","risk":false,"reason":"r"}',
+      usage,
+    },
+  }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const out = (await run($, 'bench')).text ?? ''
+  expect(out).toContain('model-router bench · 39 cases')
+  expect(out).toMatch(/too cheap 0 · too expensive \d+ · unreadable 0 · continuation missed 0/)
+  expect(out).toContain('✗ dear: «busca en qué archivo se define la función parseDate» → opus high (floor)'.replace(' high (floor)', ' medium'))
+})

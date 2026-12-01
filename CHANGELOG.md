@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0 — 2026-12-01
+
+- `/modelo bench` measures the classifier on 39 published cases (hooks/bench.ts) in English, Spanish, German and French: correct, too cheap (a model below what the task needs), too expensive, unreadable answers, missed continuations, how many risky cases the classifier flags and how many the keyword floor saves, latency (p50, p95) and cost. It runs without your learned corrections, to measure the base classifier. Costs about two cents of Haiku.
+- The live classifier and the bench share one call, so the bench measures exactly what runs.
+
 ## 1.3.0 — 2026-12-01
 
 - Free switch when the cache has expired. The prompt cache lives 5 minutes or 1 hour (each request reports which; Claude Code usually writes with 1 hour) from the start of the last request that used it. Once it has expired, the whole context is re-processed whether or not the model changes, so Auto mode may switch, up or down, and Suggest mode may propose it, as on the first message. One minute of margin, so a live cache is never taken for an expired one. Source: https://platform.claude.com/docs/en/build-with-claude/prompt-caching

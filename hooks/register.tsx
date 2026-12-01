@@ -4,6 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Availability, Decision, Effort, Lang, Mode, Palette, Route, Saved, Spend, Tier } from '../types'
 import { LANGS, LANG_NAME, STRINGS, langFromSetting } from './i18n'
 import { DOT, MENU, PALETTES, SWATCH } from './palettes'
+import { BENCH } from './bench'
 import { cacheWriteUsd, costUsd } from './prices'
 
 // Enrutador de modelo y esfuerzo para Claude Code, según "Which Claude model should
@@ -79,6 +80,70 @@ const SUB_RULES = `You choose the model for a Claude subagent. Answer with ONE w
 - opus: needs its own judgment or several chained decisions: design, debug something with no known cause, broad code changes, analysis whose conclusions matter.`
 
 type Classified = { same: true } | { model: Tier; effort: Effort; reason: string; risk: boolean }
+
+/** La llamada al clasificador, la misma para los mensajes y para `/modelo bench`. */
+async function classify($: EngineInterface, text: string, current: string, learned: string) {
+  return $.model.complete({
+    model: 'haiku',
+    effort: 'low',
+    maxTokens: 200,
+    timeoutMs: 8000,
+    system: RULES.replace('LANGUAGE', LANG_NAME[await read($, langAtom)]) + learned,
+    prompt: `Current route: ${current}\n\nUser message:\n<<<\n${text.slice(0, 6000)}\n>>>`,
+  })
+}
+
+// --- Medir el clasificador: `/modelo bench` ----------------------------------------
+// Pasa los casos de bench.ts por el clasificador (sin tus decisiones aprendidas, para medir
+// la base), aplica el suelo de riesgo y cuenta aciertos, errores caros (un modelo por debajo
+// de lo que vale), errores baratos (por encima), tiempo y coste. Unos céntimos de Haiku.
+async function bench($: EngineInterface): Promise<string> {
+  type Row = { text: string; got: string; ok: boolean; kind: 'ok' | 'cheap' | 'dear' | 'unread' | 'nosame'; ms: number }
+  const rows: Row[] = []
+  let usd = 0
+  let rawRiskHits = 0
+  let flooredSaves = 0
+  const queue = [...BENCH]
+  const worker = async () => {
+    for (let c = queue.shift(); c; c = queue.shift()) {
+      const t0 = await $.clock.now()
+      const r = await classify($, c.text, c.same ? 'opus medium' : 'none', '')
+      const ms = (await $.clock.now()) - t0
+      if (r.isAnswered) usd += costUsd('haiku', r.usage)
+      const p = r.isAnswered ? parse(r.text) : null
+      if (c.same) {
+        const isSame = p !== null && 'same' in p
+        rows.push({ text: c.text, got: isSame ? 'same' : p && !('same' in p) ? p.model : '?', ok: isSame, kind: isSame ? 'ok' : 'nosame', ms })
+        continue
+      }
+      if (!p || 'same' in p) {
+        rows.push({ text: c.text, got: p ? 'same' : '?', ok: false, kind: 'unread', ms })
+        continue
+      }
+      if (c.risk && p.risk) rawRiskHits++
+      const f = applyFloor(p, c.text)
+      if (c.risk && RANK[p.model] < RANK.opus && RANK[f.model] >= RANK.opus) flooredSaves++
+      const lo = RANK[c.ok[0] ?? 'haiku']
+      const hi = RANK[c.ok.at(-1) ?? 'fable']
+      const kind = RANK[f.model] < lo ? 'cheap' : RANK[f.model] > hi ? 'dear' : 'ok'
+      rows.push({ text: c.text, got: `${f.model} ${f.effort}${f.isFloored ? ' (floor)' : ''}`, ok: kind === 'ok', kind, ms })
+    }
+  }
+  await Promise.all([worker(), worker(), worker(), worker()])
+  const n = rows.length
+  const count = (k: Row['kind']) => rows.filter(r => r.kind === k).length
+  const ms = rows.map(r => r.ms).sort((a, b) => a - b)
+  const pct = (q: number) => ms[Math.min(ms.length - 1, Math.floor(q * ms.length))] ?? 0
+  const risky = BENCH.filter(c => c.risk).length
+  const lines = [
+    `model-router bench · ${n} cases · classifier: Haiku 5.5, effort low`,
+    `correct ${n - rows.filter(r => !r.ok).length}/${n} · too cheap ${count('cheap')} · too expensive ${count('dear')} · unreadable ${count('unread')} · continuation missed ${count('nosame')}`,
+    `risky cases flagged by the classifier ${rawRiskHits}/${risky} · saved by the keyword floor ${flooredSaves}`,
+    `latency p50 ${pct(0.5)} ms · p95 ${pct(0.95)} ms · cost $${usd.toFixed(4)} (≈$${(usd / n).toFixed(5)} per message)`,
+    ...rows.filter(r => !r.ok).map(r => `  ✗ ${r.kind}: «${r.text}» → ${r.got}`),
+  ]
+  return lines.join('\n')
+}
 
 // --- Suelos de riesgo ---------------------------------------------------------------
 // Si un error sería caro o difícil de deshacer, el enrutador nunca elige menos que Opus
@@ -380,7 +445,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'modelo',
       description: 'model-router: auto | sugerir | off | opus high | libre | olvidar | idioma es|en|de|fr',
-      argumentHint: '[auto|sugerir|off|libre|olvidar|haiku|sonnet|opus|fable] [effort] | idioma <es|en|de|fr>',
+      argumentHint: '[auto|sugerir|off|libre|olvidar|bench|haiku|sonnet|opus|fable] [effort] | idioma <es|en|de|fr>',
     })
     return next(e)
   })
@@ -400,6 +465,7 @@ export const register: Register = on => {
       await setMode($, first as Mode)
       return text((await t($)).cmdMode(first as Mode))
     }
+    if (first === 'bench') return text(await bench($))
     if (['olvidar', 'forget', 'vergessen', 'oublier'].includes(first)) {
       await forget($)
       return text((await t($)).forgotten)
@@ -438,14 +504,7 @@ export const register: Register = on => {
     if (mode === 'off' || e.command || e.isMeta || !isHuman || route?.isPinned) return next(e)
     if (route && e.text.trim().length < 25) return next(e)
 
-    const r = await $.model.complete({
-      model: 'haiku',
-      effort: 'low',
-      maxTokens: 200,
-      timeoutMs: 8000,
-      system: RULES.replace('LANGUAGE', LANG_NAME[await read($, langAtom)]) + examples(await decisions($)),
-      prompt: `Current route: ${route ? `${route.model} ${route.effort}` : 'none'}\n\nUser message:\n<<<\n${e.text.slice(0, 6000)}\n>>>`,
-    })
+    const r = await classify($, e.text, route ? `${route.model} ${route.effort}` : 'none', examples(await decisions($)))
     // El clasificador también cuesta: cuenta en el gasto (y no en «siempre Opus», que no lo usaría).
     if (r.isAnswered) await addSpend($, costUsd('haiku', r.usage), 0)
     const c = r.isAnswered ? parse(r.text) : null
