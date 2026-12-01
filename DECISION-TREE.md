@@ -68,8 +68,11 @@ Haiku is always taken as available: the router itself runs on it.
 
 ```mermaid
 flowchart TD
-    G[Proposal] --> A{Any answer yet<br/>in this conversation?}
-    A -- "no: first message, nothing cached" --> M{Mode}
+    G[Proposal] --> R{Risky? production, real data,<br/>credentials, money, legal, medical}
+    R -- yes --> F[Raise to at least Opus, high effort]
+    R -- no --> A
+    F --> A{Is anything cached<br/>in this conversation?}
+    A -- "no: first message, or the cache<br/>expired (5 min or 1 h)" --> M{Mode}
     M -- Auto --> AP[Applied at once]
     M -- Suggest --> BA[Band: Switch / Keep]
     A -- "yes: switching re-processes the context" --> U{Proposed model higher<br/>than the current one?}
@@ -77,7 +80,7 @@ flowchart TD
     U -- no --> K[Nothing: moving down never pays]
 ```
 
-Mid-conversation the router never switches on its own, not even in Auto.
+While the cache is alive the router never switches on its own, not even in Auto. Once it has expired, the context is re-processed anyway, so switching costs nothing extra. Changing only the effort never re-processes anything: Claude Code sends it with each message ([measured](docs/verification.md)). `/modelo log` lists what it decided and why.
 
 ## 6. What you set by hand
 

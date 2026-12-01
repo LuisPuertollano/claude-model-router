@@ -17,8 +17,9 @@ Most people run everything on the same model and effort: they overpay on simple 
 
 - **Claude Code — a `↯ Router ▾` button next to the model picker.** It opens a menu above the prompt: *Mode* (the app's model, *Suggest*, *Auto*), *Pin* Haiku, Sonnet, Opus or Fable, *Effort* (low → max) and *Language* (ES, EN, DE, FR). Each conversation remembers its own mode; new ones start off.
 - **Haiku classifies your message** with the rules of Anthropic's [*Which Claude model should you build with?*](https://claude.dev/blog/which-claude-model-should-you-build-with/): Haiku for simple and repetitive work, Sonnet for scoped tasks, Opus by default, Fable only for ambitious open-ended work. Effort comes from four questions: back-and-forth? `low` · costly mistake? `high` · long critical job? `xhigh` · otherwise `medium`.
-- **No hidden costs.** Switching model mid-conversation re-processes the whole context, because the cache belongs to each model. So the mod only switches by itself on the **first message**. After that it **suggests**, shows the tokens a switch would cost, and changes nothing until you press *Switch*.
-- **Cheaper subagents.** In *Auto*, Explore runs on Haiku and other generic subagents are classified, never above the conversation's model.
+- **No hidden costs.** Switching model mid-conversation re-processes the whole context, because the cache belongs to each model. So the mod only switches by itself when that costs nothing extra: on the **first message**, or once the cache has expired (it lives 5 minutes or 1 hour, and each request says which). Otherwise it **suggests**, shows the tokens a switch would cost, and changes nothing until you press *Switch*.
+- **Risk floor.** When a mistake would be hard to undo (production or deploys, deleting or migrating real data, security, credentials, money, contracts, taxes, legal or medical matters), it never picks less than **Opus with high effort**. The classifier flags it, and keywords in four languages catch it if the classifier does not. A model you pick by hand still wins.
+- **Cheaper subagents.** In *Auto*, Explore runs on Haiku and other generic subagents are classified, never above the conversation's model. What they spend counts in *Spend*.
 - **Learns your goals.** When you correct it (you pin another model, or pick *Keep* when it proposes a switch on the first message), it saves the start of the message and what you chose. The last 20 corrections go to the classifier as examples, and it follows them when something similar comes up. They stay on your computer; `/modelo olvidar` or the *Forget* button wipes them.
 - **Shows what you save.** The menu's *Spend* row says what this conversation has cost so far (classifier included) and what it would have cost always on Opus, at list prices.
 - **Claude chat and Cowork — the `model-advisor` skill.** It tells you in one line which model and effort to pick, and writes a handoff for a new conversation when switching mid-way would be expensive. In Cowork, the `haiku-reader` subagent does long reading on Haiku (experimental: Cowork's docs don't say yet whether it honors the subagent's model).
@@ -55,7 +56,7 @@ At the start of each new task, use the model-advisor skill to tell me in one lin
 | --- | --- |
 | Mode: *App's model* | Off: the model picked in the app is used. |
 | Mode: *Suggest* | Shows the suggestion; nothing changes until you press *Switch*. |
-| Mode: *Auto* | Picks on the first message; afterwards only suggests upgrades, with their cost. |
+| Mode: *Auto* | Picks on the first message and whenever the cache has expired; otherwise only suggests upgrades, with their cost. |
 | Pin: *Opus…* | Pins that model in this conversation. |
 | Effort: *low … max* | Sets the effort only. With a model chosen it keeps that model (no re-processing); with none it pins nothing and applies to the app's model. `/modelo high` does the same. |
 | Palette: ▭ ▭ ▭ ▭ ▭ ▭ (six swatches beside the title) | Colours of the router's menu only, not the rest of the app: from lightest to darkest: light, light cream, sage green, dark cream, dark or night blue. The active one shows a ✓; press it again to go back to the app's colours. Applies to all conversations. |
@@ -64,7 +65,9 @@ At the start of each new task, use the model-advisor skill to tell me in one lin
 | `/modelo libre` | Back to the app's model. |
 | `/modelo idioma de` | Changes the language. |
 | *Spend* row | This conversation's cost vs. always Opus, and how many of your decisions it learns from. |
-| `/modelo olvidar` | Forgets your learned decisions (also the *Forget* button). |
+| `/modelo olvidar` | Forgets your learned decisions and the log (also the *Forget* button). |
+| `/modelo log` | The router's latest decisions: model, effort, applied, suggested or kept, and why. |
+| `/modelo bench` | Measures the classifier on 39 published cases (about one cent of Haiku). |
 
 A dot (•) on the button means a suggestion is waiting. The mod's language starts from Claude Code's `language` setting.
 
@@ -72,7 +75,7 @@ The full decision tree, with diagrams: [DECISION-TREE.md](DECISION-TREE.md). Mod
 
 ## Cost
 
-Each classified message costs one short Haiku 5.5 call, a fraction of a cent. Short replies ("yes", "do it") aren't classified. With the router off, no call is made.
+Each classified message costs one short Haiku 5.5 call: about $0.00015, and about 1.6 s before the message is sent (measured: 39 of 39 published cases routed as Anthropic's guide says). How each claim was checked, and how to repeat it: [docs/verification.md](docs/verification.md). Short replies ("yes", "do it") aren't classified. With the router off, no call is made.
 
 ## Limits
 

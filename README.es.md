@@ -17,8 +17,9 @@ Casi todo el mundo usa el mismo modelo y el mismo esfuerzo para todo: paga de m�
 
 - **Claude Code: un botón `↯ Enrutador ▾` junto al selector de modelo.** Abre un menú encima del cuadro de texto: *Modo* (modelo de la app, *Sugerir*, *Auto*), *Fijar* Haiku, Sonnet, Opus o Fable, *Esfuerzo* (low → max) e *Idioma* (ES, EN, DE, FR). Cada conversación recuerda su modo; las nuevas empiezan apagadas.
 - **Haiku clasifica tu mensaje** con las reglas de [*Which Claude model should you build with?*](https://claude.dev/blog/which-claude-model-should-you-build-with/) de Anthropic: Haiku para lo simple y repetitivo, Sonnet para lo acotado, Opus por defecto y Fable solo para lo ambicioso y abierto. El esfuerzo sale de cuatro preguntas: ¿ida y vuelta? `low` · ¿un error saldría caro? `high` · ¿trabajo largo y crítico? `xhigh` · si no, `medium`.
-- **Sin gastos ocultos.** Cambiar de modelo a mitad de conversación reprocesa todo el contexto, porque la caché es de cada modelo. Por eso la mod solo cambia sola en el **primer mensaje**. Después **sugiere**, enseña los tokens que costaría y no cambia nada hasta que pulsas *Cambiar*.
-- **Subagentes más baratos.** En *Auto*, Explore va a Haiku y los demás subagentes genéricos se clasifican, sin pasar nunca del modelo de la conversación.
+- **Sin gastos ocultos.** Cambiar de modelo a mitad de conversación reprocesa todo el contexto, porque la caché es de cada modelo. Por eso la mod solo cambia sola cuando no cuesta nada más: en el **primer mensaje**, o cuando la caché ya caducó (dura 5 minutos o 1 hora, y cada petición dice cuál). Si no, **sugiere**, enseña los tokens que costaría y no cambia nada hasta que pulsas *Cambiar*.
+- **Suelo de riesgo.** Si un error sería difícil de deshacer (producción o despliegues, borrar o migrar datos reales, seguridad, credenciales, dinero, contratos, impuestos, temas legales o médicos), nunca elige menos que **Opus con esfuerzo alto**. Lo marca el clasificador, y unas palabras clave en cuatro idiomas lo detectan si el clasificador no lo hace. El modelo que elijas a mano sigue mandando.
+- **Subagentes más baratos.** En *Auto*, Explore va a Haiku y los demás subagentes genéricos se clasifican, sin pasar nunca del modelo de la conversación. Lo que gastan cuenta en *Gasto*.
 - **Aprende tus objetivos.** Cuando lo corriges (fijas otro modelo, o eliges *Seguir igual* cuando propone cambiar en el primer mensaje), guarda el comienzo del mensaje y lo que elegiste. Las 20 últimas correcciones van como ejemplos al clasificador, que las sigue cuando llega algo parecido. Solo se guardan en tu equipo; `/modelo olvidar` o el botón *Olvidar* las borran.
 - **Muestra lo que ahorras.** La fila *Gasto* del menú dice cuánto lleva costado esta conversación (clasificador incluido) y cuánto habría costado siempre con Opus, a precios de lista.
 - **Chat y Cowork: la skill `model-advisor`.** Te dice en una línea qué modelo y esfuerzo elegir, y escribe un traspaso a una conversación nueva cuando cambiar a mitad saldría caro. En Cowork, el subagente `haiku-reader` hace la lectura larga con Haiku (experimental: la documentación de Cowork aún no dice si respeta el modelo del subagente).
@@ -55,7 +56,7 @@ Al empezar cada tarea nueva, usa la skill model-advisor para decirme en una lín
 | --- | --- |
 | Modo: *Modelo de la app* | Apagado: se usa el modelo elegido en la app. |
 | Modo: *Sugerir* | Muestra la sugerencia; nada cambia hasta que pulses *Cambiar*. |
-| Modo: *Auto* | Elige en el primer mensaje; después solo sugiere subir, con su coste. |
+| Modo: *Auto* | Elige en el primer mensaje y cuando la caché ya caducó; si no, solo sugiere subir, con su coste. |
 | Fijar: *Opus…* | Fija ese modelo en esta conversación. |
 | Esfuerzo: *low … max* | Cambia solo el esfuerzo. Con un modelo elegido lo mantiene (no reprocesa); sin ninguno no fija nada y se aplica al modelo de la app. `/modelo high` hace lo mismo. |
 | Paleta: ▭ ▭ ▭ ▭ ▭ ▭ (seis rectángulos junto al título) | Colores solo del menú del enrutador, no del resto de la app: de más clara a más oscura: claro, crema clara, verde salvia, crema oscura, oscuro o azul noche. La activa lleva un ✓; pulsarla otra vez vuelve a los colores de la app. Vale para todas las conversaciones. |
@@ -64,7 +65,9 @@ Al empezar cada tarea nueva, usa la skill model-advisor para decirme en una lín
 | `/modelo libre` | Vuelve al modelo de la app. |
 | `/modelo idioma es` | Cambia el idioma. |
 | Fila *Gasto* | Coste de esta conversación frente a siempre Opus, y de cuántas decisiones tuyas aprende. |
-| `/modelo olvidar` | Olvida tus decisiones aprendidas (también el botón *Olvidar*). |
+| `/modelo olvidar` | Olvida tus decisiones aprendidas y el registro (también el botón *Olvidar*). |
+| `/modelo log` | Las últimas decisiones del enrutador: modelo, esfuerzo, si lo aplicó, lo sugirió o siguió igual, y por qué. |
+| `/modelo bench` | Mide el clasificador con 39 casos publicados (cerca de un céntimo de Haiku). |
 
 Un punto (•) en el botón indica una sugerencia pendiente. El idioma de la mod parte del ajuste `language` de Claude Code.
 
@@ -72,7 +75,7 @@ El árbol de decisiones completo, con diagramas: [DECISION-TREE.md](DECISION-TRE
 
 ## Coste
 
-Cada mensaje que se clasifica cuesta una llamada corta a Haiku 5.5, una fracción de céntimo. Las respuestas cortas («sí», «hazlo») no se clasifican. Con el enrutador apagado no se hace ninguna llamada.
+Cada mensaje que se clasifica cuesta una llamada corta a Haiku 5.5: unos 0,00015 $, y cerca de 1,6 s antes de enviarse (medido: 39 de 39 casos publicados enrutados como dice la guía de Anthropic). Cómo se comprobó cada cosa y cómo repetirlo: [docs/verification.md](docs/verification.md). Las respuestas cortas («sí», «hazlo») no se clasifican. Con el enrutador apagado no se hace ninguna llamada.
 
 ## Límites
 
