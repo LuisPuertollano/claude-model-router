@@ -249,3 +249,45 @@ test('en la terminal, con paleta, el texto de las opciones lleva el color de la 
   await menu.unmount()
   await foot.unmount()
 })
+
+test('si el clasificador responde algo ilegible, no cambia nada y el mensaje sigue igual', async ($, on) => {
+  const store = engine(on)
+  const passed: string[] = []
+  on('prompt.submit', (_: unknown, e: any) => {
+    passed.push(e.text)
+    return { text: e.text }
+  })
+  on('model.complete', () => ({ value: { isAnswered: true, text: 'Sure! I think opus.', usage } }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await run($, 'auto')
+  await $.prompt.submit({ text: 'explícame por qué falla este test de integración', origin: { kind: 'composer' } } as any)
+  expect(passed).toEqual(['explícame por qué falla este test de integración'])
+  expect((store['conv:conv-A'] as any).route).toBe(null)
+})
+
+test('si el clasificador no contesta a tiempo, no cambia nada', async ($, on) => {
+  const store = engine(on)
+  on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }))
+  on('model.complete', () => ({ value: { isAnswered: false, reason: 'timeout', usage } }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await run($, 'auto')
+  await $.prompt.submit({ text: 'explícame por qué falla este test de integración', origin: { kind: 'composer' } } as any)
+  expect((store['conv:conv-A'] as any).route).toBe(null)
+})
+
+test('no clasifica comandos, mensajes que no escribe la persona ni continuaciones cortas', async ($, on) => {
+  engine(on, { 'conv:conv-A': { mode: 'auto', route: { model: 'sonnet', effort: 'medium', reason: 'r', isPinned: false } } })
+  on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }))
+  let calls = 0
+  on('model.complete', () => {
+    calls++
+    return { value: { isAnswered: true, text: '{"same":true}', usage } }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.prompt.submit({ text: '/compact', command: 'compact', origin: { kind: 'composer' } } as any)
+  await $.prompt.submit({ text: 'resultado de una tarea en segundo plano bastante largo', origin: { kind: 'task-notification' } } as any)
+  await $.prompt.submit({ text: 'vale, sigue', origin: { kind: 'composer' } } as any)
+  expect(calls).toBe(0)
+  await $.prompt.submit({ text: 'ahora revisa también el módulo de pagos y sus tests', origin: { kind: 'composer' } } as any)
+  expect(calls).toBe(1)
+})
