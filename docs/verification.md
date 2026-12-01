@@ -1,0 +1,49 @@
+# How model-router was checked
+
+Everything here can be repeated. Dates are when it was checked.
+
+## 1. The classifier (`/modelo bench`)
+
+2026-12-01, version 1.4.0, run with `claude -p --plugin-dir . "/modelo bench"`:
+
+```
+model-router bench · 39 cases · classifier: Haiku 5.5, effort low
+correct 39/39 · too cheap 0 · too expensive 0 · unreadable 0 · continuation missed 0
+risky cases flagged by the classifier 8/8 · raised to Opus by the risk floor 3
+latency p50 1576 ms · p95 2843 ms · cost $0.0060 (≈$0.00015 per message)
+```
+
+- The 39 cases are in [hooks/bench.ts](../hooks/bench.ts), in English, Spanish, German and French. Each lists the models that are acceptable under Anthropic's model-selection guide, cheapest first. "Too cheap" means below the first one (the costly error: worse answers); "too expensive" means above the last one.
+- It runs without your learned corrections, so it measures the base classifier.
+- In 3 of the 8 risky cases the classifier chose a model below Opus; the risk floor raised them.
+- **Limits:** the cases were written by the same author as the classifier rules, and several accept two models. A perfect score here means the classifier follows the guide on clear cases, not that it never misroutes. Ambiguous real messages will do worse. Send cases where it routes badly and they will be added.
+- Latency: the classifier adds about 1.6 s (p95 about 2.8 s) before a message is sent, only when the router is on and the message is classified (not on short continuations, commands or a pinned model). It gives up after 8 s and leaves the message as it is.
+
+## 2. Changing the effort does not re-process the context
+
+2026-12-01, Claude Code 2.1.333, Haiku 5.5, three `claude -p` calls on the same session (`--resume`):
+
+| Call | Effort | Cache read | Cache written |
+|---|---|---:|---:|
+| 1 | low | 26,739 | 53,371 |
+| 2 | low | 80,110 | 6,241 |
+| 3 | **high** | **86,351** | 2,612 |
+
+After switching from low to high, the whole conversation was still read from the cache; only the new tokens were written. Claude Code sends the effort with each message. Changing the **model** does re-process everything: the cache belongs to each model.
+
+The same calls show Claude Code writing the cache with a **one-hour** lifetime (`ephemeral_1h_input_tokens`).
+
+## 3. Prices
+
+[hooks/prices.ts](../hooks/prices.ts) is the only place with prices. Source: https://platform.claude.com/docs/en/about-claude/pricing, checked 2026-12-01.
+
+- Cache writes: 1.25× input for 5 minutes, 2× for 1 hour. Spend uses the split each request reports.
+- Haiku 5.5 costs 5× above 100K input tokens (cache reads and writes count towards the 100K, and are also charged 5×).
+
+## 4. Cache lifetime
+
+Source: https://platform.claude.com/docs/en/build-with-claude/prompt-caching. The cache lives 5 minutes or 1 hour from the start of the last request that read or wrote it; each read renews it. model-router takes the lifetime from each request's usage and adds one minute of margin before treating the cache as expired.
+
+## 5. Tests
+
+`claude plugin test .` (25 tests) and `claude plugin validate .` run on every push and pull request (GitHub Actions).

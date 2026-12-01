@@ -138,7 +138,7 @@ async function bench($: EngineInterface): Promise<string> {
   const lines = [
     `model-router bench · ${n} cases · classifier: Haiku 5.5, effort low`,
     `correct ${n - rows.filter(r => !r.ok).length}/${n} · too cheap ${count('cheap')} · too expensive ${count('dear')} · unreadable ${count('unread')} · continuation missed ${count('nosame')}`,
-    `risky cases flagged by the classifier ${rawRiskHits}/${risky} · saved by the keyword floor ${flooredSaves}`,
+    `risky cases flagged by the classifier ${rawRiskHits}/${risky} · raised to Opus by the risk floor ${flooredSaves}`,
     `latency p50 ${pct(0.5)} ms · p95 ${pct(0.95)} ms · cost $${usd.toFixed(4)} (≈$${(usd / n).toFixed(5)} per message)`,
     ...rows.filter(r => !r.ok).map(r => `  ✗ ${r.kind}: «${r.text}» → ${r.got}`),
   ]
