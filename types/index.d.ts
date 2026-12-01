@@ -39,6 +39,22 @@ export type Decision = {
   at: number
 }
 
+/** Qué hizo el enrutador con un mensaje: lo aplicó, lo sugirió o siguió igual. */
+export type LogOutcome = 'applied' | 'suggested' | 'kept'
+
+/** Una decisión del enrutador, para `/modelo log`. Solo en este equipo, las últimas 50. */
+export type LogEntry = {
+  at: number
+  /** Comienzo del mensaje (80 caracteres). */
+  text: string
+  model: Tier
+  effort: Effort
+  reason: string
+  outcome: LogOutcome
+  /** Se cambió gratis: primer mensaje o caché caducada. */
+  isFree: boolean
+}
+
 /** Si la cuenta puede usar un modelo, comprobado con una petición mínima, y cuándo. */
 export type Availability = Partial<Record<Tier, { isOk: boolean; at: number }>>
 

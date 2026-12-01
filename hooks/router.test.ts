@@ -460,3 +460,17 @@ test('/modelo bench mide el clasificador con los casos publicados', async ($, on
   expect(out).toMatch(/too cheap 0 · too expensive \d+ · unreadable 0 · continuation missed 0/)
   expect(out).toContain('✗ dear: «busca en qué archivo se define la función parseDate» → opus high (floor)'.replace(' high (floor)', ' medium'))
 })
+
+test('/modelo log enseña qué decidió el enrutador y por qué, y olvidar lo borra', async ($, on) => {
+  const store = engine(on, { lang: 'es' })
+  classifyAs(on, '{"model":"sonnet","effort":"low","risk":false,"reason":"tarea acotada"}')
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect((await run($, 'log')).text).toContain('aún no hay decisiones')
+  await run($, 'auto')
+  await $.prompt.submit({ text: 'renombra la función parseDate a parseIsoDate en utils', origin: { kind: 'composer' } } as any)
+  const out = (await run($, 'log')).text ?? ''
+  expect(out).toContain('Sonnet low · aplicado (gratis) · tarea acotada · «renombra la función parseDate')
+  expect((store['log'] as any[]).length).toBe(1)
+  await run($, 'olvidar')
+  expect(store['log']).toEqual([])
+})

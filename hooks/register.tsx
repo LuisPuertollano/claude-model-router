@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Availability, Decision, Effort, Lang, Mode, Palette, Route, Saved, Spend, Tier } from '../types'
+import type { Availability, Decision, Effort, Lang, LogEntry, LogOutcome, Mode, Palette, Route, Saved, Spend, Tier } from '../types'
 import { LANGS, LANG_NAME, STRINGS, langFromSetting } from './i18n'
 import { DOT, MENU, PALETTES, SWATCH } from './palettes'
 import { BENCH } from './bench'
@@ -250,8 +250,44 @@ async function learn($: EngineInterface, proposed: Route, chosen: Tier, chosenEf
   await update($, learnedAtom, () => all.length)
 }
 
+// --- Registro de decisiones: `/modelo log` --------------------------------------------
+// Cada mensaje clasificado deja una línea: qué modelo, por qué, y si se aplicó, se sugirió o
+// se siguió igual. Solo el comienzo del mensaje, solo en este equipo, las últimas 50.
+const MAX_LOG = 50
+
+async function logDecision($: EngineInterface, text: string, r: Route, outcome: LogOutcome, isFree: boolean) {
+  const list = ((await $.store.get('log')) as LogEntry[] | undefined) ?? []
+  const entry: LogEntry = {
+    at: await $.clock.now(),
+    text: text.replace(/\s+/g, ' ').trim().slice(0, 80),
+    model: r.model,
+    effort: r.effort,
+    reason: r.reason,
+    outcome,
+    isFree,
+  }
+  await $.store.set('log', [...list, entry].slice(-MAX_LOG))
+}
+
+async function showLog($: EngineInterface): Promise<string> {
+  const s = await t($)
+  const list = ((await $.store.get('log')) as LogEntry[] | undefined) ?? []
+  if (list.length === 0) return s.logEmpty
+  const hhmm = (ms: number) => new Date(ms).toISOString().slice(5, 16).replace('T', ' ')
+  return [
+    s.logTitle(list.length),
+    ...list
+      .slice(-15)
+      .map(
+        l =>
+          `${hhmm(l.at)} · ${SHORT[l.model]} ${l.effort} · ${s.logOutcome[l.outcome]}${l.isFree ? ` (${s.logFree})` : ''} · ${l.reason} · «${l.text}»`,
+      ),
+  ].join('\n')
+}
+
 async function forget($: EngineInterface) {
   await $.store.set('decisions', [])
+  await $.store.set('log', [])
   await update($, learnedAtom, () => 0)
 }
 
@@ -445,7 +481,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'modelo',
       description: 'model-router: auto | sugerir | off | opus high | libre | olvidar | idioma es|en|de|fr',
-      argumentHint: '[auto|sugerir|off|libre|olvidar|bench|haiku|sonnet|opus|fable] [effort] | idioma <es|en|de|fr>',
+      argumentHint: '[auto|sugerir|off|libre|log|olvidar|bench|haiku|sonnet|opus|fable] [effort] | idioma <es|en|de|fr>',
     })
     return next(e)
   })
@@ -466,6 +502,7 @@ export const register: Register = on => {
       return text((await t($)).cmdMode(first as Mode))
     }
     if (first === 'bench') return text(await bench($))
+    if (first === 'log' || first === 'registro') return text(await showLog($))
     if (['olvidar', 'forget', 'vergessen', 'oublier'].includes(first)) {
       await forget($)
       return text((await t($)).forgotten)
@@ -519,7 +556,10 @@ export const register: Register = on => {
     if (isFree) {
       // Sin caché que perder: se aplica (auto) o se sugiere (sugerir), suba o baje.
       // Con la caché caducada y el mismo modelo, no hay nada que proponer.
-      if (!(await isFresh($)) && (await current($)) === proposal.model) return next(e)
+      if (!(await isFresh($)) && (await current($)) === proposal.model) {
+        await logDecision($, e.text, proposal, 'kept', true)
+        return next(e)
+      }
       if (mode === 'auto') {
         await update($, routeAtom, () => proposal)
         await update($, pendingAtom, () => null)
@@ -527,6 +567,7 @@ export const register: Register = on => {
       } else {
         await update($, pendingAtom, () => proposal)
       }
+      await logDecision($, e.text, proposal, mode === 'auto' ? 'applied' : 'suggested', true)
       await update($, hiddenAtom, () => false)
       return next(e)
     }
@@ -537,6 +578,7 @@ export const register: Register = on => {
     const needsMore = cur !== null && RANK[f.model] > RANK[cur]
     await update($, pendingAtom, () => (needsMore ? proposal : null))
     if (needsMore) await update($, hiddenAtom, () => false)
+    await logDecision($, e.text, proposal, needsMore ? 'suggested' : 'kept', false)
     return next(e)
   }).catch(($, e, next) => next(e))
 

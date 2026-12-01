@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.0 — 2026-12-01
+
+- `/modelo log` shows the router's latest decisions: model and effort, whether it applied, suggested or kept them, whether the switch was free, the reason, and the start of the message. Only the first 80 characters, only on this computer, the last 50. `/modelo olvidar` now clears the log too.
+
 ## 1.4.0 — 2026-12-01
 
 - `/modelo bench` measures the classifier on 39 published cases (hooks/bench.ts) in English, Spanish, German and French: correct, too cheap (a model below what the task needs), too expensive, unreadable answers, missed continuations, how many risky cases the classifier flags and how many the keyword floor saves, latency (p50, p95) and cost. It runs without your learned corrections, to measure the base classifier. Costs about two cents of Haiku.

@@ -46,4 +46,4 @@ Source: https://platform.claude.com/docs/en/build-with-claude/prompt-caching. Th
 
 ## 5. Tests
 
-`claude plugin test .` (25 tests) and `claude plugin validate .` run on every push and pull request (GitHub Actions).
+`claude plugin test .` (26 tests) and `claude plugin validate .` run on every push and pull request (GitHub Actions).

@@ -45,6 +45,10 @@ export type Strings = {
   learned: (n: number) => string
   forget: string
   forgotten: string
+  logEmpty: string
+  logTitle: (n: number) => string
+  logOutcome: Record<'applied' | 'suggested' | 'kept', string>
+  logFree: string
   status: (mode: Mode, now: string) => string
 }
 
@@ -90,7 +94,11 @@ const es: Strings = {
   savings: (u, o, p) => `esta conversación $${u} · siempre con Opus $${o}${p > 0 ? ` · ahorras ${p}%` : p < 0 ? ` · ${-p}% más` : ''}`,
   learned: n => `aprende de ${n} ${n === 1 ? 'decisión tuya' : 'decisiones tuyas'}`,
   forget: 'Olvidar',
-  forgotten: 'model-router: he olvidado tus decisiones; el enrutador vuelve a seguir solo la guía.',
+  forgotten: 'model-router: he olvidado tus decisiones y el registro; el enrutador vuelve a seguir solo la guía.',
+  logEmpty: 'model-router: aún no hay decisiones registradas.',
+  logTitle: n => `model-router: últimas decisiones (de ${n} guardadas en este equipo)`,
+  logOutcome: { applied: 'aplicado', suggested: 'sugerido', kept: 'sin cambio' },
+  logFree: 'gratis',
   appModel: 'el de la app',
   status: (mode, now) =>
     `model-router · esta conversación · modo ${mode} · modelo: ${now}\n` +
@@ -143,7 +151,11 @@ const en: Strings = {
   savings: (u, o, p) => `this conversation $${u} · always Opus $${o}${p > 0 ? ` · you save ${p}%` : p < 0 ? ` · ${-p}% more` : ''}`,
   learned: n => `learns from ${n} ${n === 1 ? 'decision' : 'decisions'} of yours`,
   forget: 'Forget',
-  forgotten: 'model-router: your decisions are forgotten; the router follows the guide alone again.',
+  forgotten: 'model-router: your decisions and the log are forgotten; the router follows the guide alone again.',
+  logEmpty: 'model-router: no decisions logged yet.',
+  logTitle: n => `model-router: latest decisions (of ${n} kept on this computer)`,
+  logOutcome: { applied: 'applied', suggested: 'suggested', kept: 'no change' },
+  logFree: 'free',
   appModel: "the app's",
   status: (mode, now) =>
     `model-router · this conversation · mode ${mode} · model: ${now}\n` +
@@ -196,7 +208,11 @@ const de: Strings = {
   savings: (u, o, p) => `diese Unterhaltung $${u} · immer Opus $${o}${p > 0 ? ` · du sparst ${p}%` : p < 0 ? ` · ${-p}% mehr` : ''}`,
   learned: n => `lernt aus ${n} ${n === 1 ? 'Entscheidung' : 'Entscheidungen'} von dir`,
   forget: 'Vergessen',
-  forgotten: 'model-router: deine Entscheidungen sind vergessen; der Router folgt wieder nur dem Leitfaden.',
+  forgotten: 'model-router: deine Entscheidungen und das Protokoll sind vergessen; der Router folgt wieder nur dem Leitfaden.',
+  logEmpty: 'model-router: noch keine Entscheidungen protokolliert.',
+  logTitle: n => `model-router: letzte Entscheidungen (von ${n} auf diesem Rechner)`,
+  logOutcome: { applied: 'angewendet', suggested: 'vorgeschlagen', kept: 'unverändert' },
+  logFree: 'kostenlos',
   appModel: 'das der App',
   status: (mode, now) =>
     `model-router · diese Unterhaltung · Modus ${mode} · Modell: ${now}\n` +
@@ -249,7 +265,11 @@ const fr: Strings = {
   savings: (u, o, p) => `cette conversation $${u} · toujours Opus $${o}${p > 0 ? ` · tu économises ${p}%` : p < 0 ? ` · ${-p}% de plus` : ''}`,
   learned: n => `apprend de ${n} décision${n === 1 ? '' : 's'} de ta part`,
   forget: 'Oublier',
-  forgotten: 'model-router : tes décisions sont oubliées ; le routeur suit de nouveau le guide seul.',
+  forgotten: 'model-router : tes décisions et le journal sont oubliés ; le routeur suit de nouveau le guide seul.',
+  logEmpty: 'model-router : aucune décision enregistrée pour l’instant.',
+  logTitle: n => `model-router : dernières décisions (sur ${n} gardées sur cet ordinateur)`,
+  logOutcome: { applied: 'appliqué', suggested: 'suggéré', kept: 'inchangé' },
+  logFree: 'gratuit',
   appModel: "celui de l'app",
   status: (mode, now) =>
     `model-router · cette conversation · mode ${mode} · modèle : ${now}\n` +
