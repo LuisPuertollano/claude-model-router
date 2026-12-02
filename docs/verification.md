@@ -56,6 +56,19 @@ Source: https://platform.claude.com/docs/en/build-with-claude/prompt-caching. Th
 - Not checked: whether, with that example, the classifier later picks the cheaper model for a similar task. It receives the example as a hint, not a rule.
 - Not checked: skills preloaded into subagents. The engine reports them the same way, so they could also be noted.
 
-## 6. Tests
+## 6. Testing a cheaper model (`/modelo probar`)
 
-`claude plugin test .` (28 tests) and `claude plugin validate .` run on every push and pull request (GitHub Actions).
+2026-12-02, Claude Code 2.1.334, version 1.7.0, in a throwaway git repository with `util.py` and one pytest test. One `claude -p --input-format stream-json` process, main model pinned to Sonnet 5.5, permission mode `acceptEdits` with a short tool allowlist:
+
+1. Task: "add `is_even(n)` to util.py and a pytest test, do not commit". Sonnet did it; the test passed. Spend: $0.107.
+2. `/modelo probar haiku` showed the estimate and how to start it; nothing ran.
+3. `/modelo probar haiku go`: the plugin sent the trial message once the command had finished. Sonnet wrote a 5-item checklist that its own result passed, launched 3 Agent subagents with `model: "haiku"` and `isolation: "worktree"`, compared them, reported a table (3/3 pass) with the reminder that one task proves little, and removed the 3 worktrees and their branches. It did not save anything; the verdict is the user's.
+4. Measured cost of the test: **$0.150**, kept apart from Spend (`trialUsd`), matching Claude Code's own `total_cost_usd` to the cent.
+
+- The first estimate guessed comparing at 0.25–0.5 × the task and said $0.05–$0.07; comparing really cost about 1.2 ×. The estimate now uses 0.5–1.5 × (here: $0.07–$0.18). One data point, on a very small task.
+- Not checked: `/modelo probar ok` in a real session (covered by tests); a larger task; whether the classifier then routes a similar task to the cheaper model.
+- In `claude -p` the input must stay open until the trial message arrives; an interactive session needs nothing.
+
+## 7. Tests
+
+`claude plugin test .` (33 tests) and `claude plugin validate .` run on every push and pull request (GitHub Actions).

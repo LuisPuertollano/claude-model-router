@@ -162,6 +162,7 @@
       <tr><td><code>/modelo high</code></td><td data-i="r10b">Effort only, same as the menu.</td></tr>
       <tr><td data-i="r11a">Spend row</td><td data-i="r11b">This conversation's cost vs. always Opus, and how many of your decisions it learns from.</td></tr>
       <tr><td><code>/modelo olvidar</code></td><td data-i="r12b">Forgets your learned decisions (also the Forget button).</td></tr>
+      <tr><td><code>/modelo probar sonnet</code></td><td data-i="r13b">Tests the last task on a cheaper model: shows the cost, runs 3 subagents in worktrees on "go", and saves "tested 3/3" only with your "ok".</td></tr>
       <tr><td><code>/modelo libre</code></td><td data-i="r7b">Back to the app's model and effort.</td></tr>
     </table>
   </section>
@@ -221,6 +222,7 @@ const T = {
     r11a: 'Fila Gasto',
     r11b: 'Coste de esta conversación frente a siempre Opus, y de cuántas decisiones tuyas aprende.',
     r12b: 'Olvida tus decisiones aprendidas (también el botón Olvidar).',
+    r13b: 'Prueba la última tarea con un modelo más barato: enseña el coste, lanza 3 subagentes en worktrees con «go» y solo guarda «probado 3/3» con tu «ok».',
     r7b: "Vuelve al modelo y al esfuerzo de la app.",
     title: 'model-router · el modelo justo de Claude'
   },
@@ -274,6 +276,7 @@ const T = {
     r11a: 'Zeile Kosten',
     r11b: 'Kosten dieser Unterhaltung gegenüber immer Opus, und aus wie vielen deiner Entscheidungen er lernt.',
     r12b: 'Vergisst deine gelernten Entscheidungen (auch der Knopf Vergessen).',
+    r13b: 'Testet die letzte Aufgabe mit einem günstigeren Modell: zeigt die Kosten, startet mit „go“ 3 Subagenten in Worktrees und speichert „getestet 3/3“ nur mit deinem „ok“.',
     r7b: "Zurück zu Modell und Aufwand der App.",
     title: 'model-router · das richtige Claude-Modell'
   },
@@ -327,6 +330,7 @@ const T = {
     r11a: 'Ligne Coût',
     r11b: 'Coût de cette conversation face à toujours Opus, et de combien de tes décisions il apprend.',
     r12b: 'Oublie tes décisions apprises (aussi le bouton Oublier).',
+    r13b: 'Teste la dernière tâche avec un modèle moins cher : montre le coût, lance 3 sous-agents dans des worktrees avec « go » et n’enregistre « testé 3/3 » qu’avec ton « ok ».',
     r7b: "Revient au modèle et à l’effort de l’app.",
     title: 'model-router · le bon modèle Claude'
   }

@@ -43,6 +43,18 @@ export type Strings = {
   savingsRow: string
   savings: (usd: string, opusUsd: string, pct: number) => string
   learned: (n: number) => string
+  tested: (n: number) => string
+  trialSpend: (usd: string) => string
+  trialUsage: string
+  trialNoTask: string
+  trialNotCheaper: (target: string, from: string) => string
+  trialExcluded: string
+  trialEstimate: (model: string, lo: string, hi: string, payback: number, target: string) => string
+  trialStarted: (model: string) => string
+  trialRunning: string
+  trialNone: string
+  trialSaved: (model: string) => string
+  trialDropped: string
   forget: string
   forgotten: string
   logEmpty: string
@@ -93,6 +105,21 @@ const es: Strings = {
   savingsRow: 'Gasto',
   savings: (u, o, p) => `esta conversación $${u} · siempre con Opus $${o}${p > 0 ? ` · ahorras ${p}%` : p < 0 ? ` · ${-p}% más` : ''}`,
   learned: n => `aprende de ${n} ${n === 1 ? 'decisión tuya' : 'decisiones tuyas'}`,
+  tested: n => `(${n} ${n === 1 ? 'probada' : 'probadas'})`,
+  trialSpend: u => `pruebas $${u}`,
+  trialUsage: 'model-router: /modelo probar sonnet|haiku enseña lo que costaría probar la última tarea con ese modelo; luego /modelo probar sonnet go la lanza, y /modelo probar ok|no da tu veredicto.',
+  trialNoTask: 'model-router: no hay una tarea clasificada en esta conversación que probar. Enciende el enrutador (Sugerir o Auto) y hazla primero.',
+  trialNotCheaper: (t, f) => `model-router: ${t} no es más barato que el modelo que hizo la tarea (${f}). Solo se prueba hacia abajo.`,
+  trialExcluded: 'model-router: esta tarea no se prueba: tiene riesgo o efectos fuera del repositorio (despliegues, correos, bases de datos), y repetirla 3 veces no es seguro.',
+  trialEstimate: (m, lo, hi, p, t) =>
+    `model-router: probar ${m} lanza 3 subagentes con ${m}, cada uno en su worktree, con tu mensaje original; luego el modelo de la conversación los compara con una lista de comprobaciones y tú decides.\n` +
+    `Coste estimado: $${lo}–$${hi} (3 pruebas + la comparación), aparte del gasto.${p === 1 ? ' Compensa desde la primera repetición.' : p > 1 ? ` Compensa si esta tarea se repite unas ${p} veces.` : ''}\n` +
+    `Para lanzarla: /modelo probar ${t} go`,
+  trialStarted: m => `model-router: prueba con ${m} en marcha. Al terminar, decide con /modelo probar ok o /modelo probar no.`,
+  trialRunning: 'model-router: ya hay una prueba en marcha. Decide con /modelo probar ok o /modelo probar no.',
+  trialNone: 'model-router: no hay ninguna prueba en marcha.',
+  trialSaved: m => `model-router: guardado como decisión «probado 3/3» con ${m}. El clasificador la usa como pista para tareas parecidas; caduca si cambia la versión del modelo. /modelo olvidar la borra.`,
+  trialDropped: 'model-router: prueba descartada; no se guarda nada.',
   forget: 'Olvidar',
   forgotten: 'model-router: he olvidado tus decisiones y el registro; el enrutador vuelve a seguir solo la guía.',
   logEmpty: 'model-router: aún no hay decisiones registradas.',
@@ -106,6 +133,7 @@ const es: Strings = {
     '/modelo opus high              — fija modelo y esfuerzo aquí\n' +
     '/modelo libre                  — vuelve al modelo de la app\n' +
     '/modelo idioma es|en|de|fr     — idioma de la mod' +
+    '\n/modelo probar sonnet|haiku    — prueba la última tarea con un modelo más barato' +
     '\n/modelo olvidar                — olvida tus decisiones aprendidas',
 }
 
@@ -150,6 +178,21 @@ const en: Strings = {
   savingsRow: 'Spend',
   savings: (u, o, p) => `this conversation $${u} · always Opus $${o}${p > 0 ? ` · you save ${p}%` : p < 0 ? ` · ${-p}% more` : ''}`,
   learned: n => `learns from ${n} ${n === 1 ? 'decision' : 'decisions'} of yours`,
+  tested: n => `(${n} tested)`,
+  trialSpend: u => `tests $${u}`,
+  trialUsage: 'model-router: /modelo probar sonnet|haiku shows what testing the last task on that model would cost; then /modelo probar sonnet go runs it, and /modelo probar ok|no gives your verdict.',
+  trialNoTask: 'model-router: there is no classified task in this conversation to test. Turn the router on (Suggest or Auto) and do the task first.',
+  trialNotCheaper: (t, f) => `model-router: ${t} is not cheaper than the model that did the task (${f}). Only cheaper models are tested.`,
+  trialExcluded: 'model-router: this task is not tested: it is risky or has effects outside the repository (deploys, email, databases), and repeating it 3 times is not safe.',
+  trialEstimate: (m, lo, hi, p, t) =>
+    `model-router: testing ${m} runs 3 subagents on ${m}, each in its own worktree, with your original message; then the conversation's model compares them against a checklist and you decide.\n` +
+    `Estimated cost: $${lo}–$${hi} (3 trials + the comparison), apart from Spend.${p === 1 ? ' Worth it from the first repeat.' : p > 1 ? ` Worth it if this task repeats about ${p} times.` : ''}\n` +
+    `To run it: /modelo probar ${t} go`,
+  trialStarted: m => `model-router: test on ${m} running. When it ends, decide with /modelo probar ok or /modelo probar no.`,
+  trialRunning: 'model-router: a test is already running. Decide with /modelo probar ok or /modelo probar no.',
+  trialNone: 'model-router: no test is running.',
+  trialSaved: m => `model-router: saved as a "tested 3/3" decision on ${m}. The classifier uses it as a hint for similar tasks; it expires when the model version changes. /modelo olvidar wipes it.`,
+  trialDropped: 'model-router: test dropped; nothing is saved.',
   forget: 'Forget',
   forgotten: 'model-router: your decisions and the log are forgotten; the router follows the guide alone again.',
   logEmpty: 'model-router: no decisions logged yet.',
@@ -163,6 +206,7 @@ const en: Strings = {
     '/modelo opus high              — pin model and effort here\n' +
     "/modelo libre                  — back to the app's model\n" +
     '/modelo idioma es|en|de|fr     — language of the mod' +
+    '\n/modelo probar sonnet|haiku    — test the last task on a cheaper model' +
     '\n/modelo olvidar                — forget your learned decisions',
 }
 
@@ -207,6 +251,21 @@ const de: Strings = {
   savingsRow: 'Kosten',
   savings: (u, o, p) => `diese Unterhaltung $${u} · immer Opus $${o}${p > 0 ? ` · du sparst ${p}%` : p < 0 ? ` · ${-p}% mehr` : ''}`,
   learned: n => `lernt aus ${n} ${n === 1 ? 'Entscheidung' : 'Entscheidungen'} von dir`,
+  tested: n => `(${n} getestet)`,
+  trialSpend: u => `Tests $${u}`,
+  trialUsage: 'model-router: /modelo probar sonnet|haiku zeigt, was ein Test der letzten Aufgabe mit diesem Modell kosten würde; dann startet /modelo probar sonnet go ihn, und /modelo probar ok|no gibt dein Urteil.',
+  trialNoTask: 'model-router: in dieser Unterhaltung gibt es keine klassifizierte Aufgabe zum Testen. Schalte den Router ein (Vorschlagen oder Auto) und erledige die Aufgabe zuerst.',
+  trialNotCheaper: (t, f) => `model-router: ${t} ist nicht günstiger als das Modell, das die Aufgabe erledigt hat (${f}). Getestet wird nur nach unten.`,
+  trialExcluded: 'model-router: diese Aufgabe wird nicht getestet: sie ist riskant oder wirkt außerhalb des Repositorys (Deployments, E-Mails, Datenbanken), und sie dreimal zu wiederholen ist nicht sicher.',
+  trialEstimate: (m, lo, hi, p, t) =>
+    `model-router: ein Test mit ${m} startet 3 Subagenten mit ${m}, jeden in seinem eigenen Worktree, mit deiner ursprünglichen Nachricht; dann vergleicht das Modell der Unterhaltung sie anhand einer Checkliste, und du entscheidest.\n` +
+    `Geschätzte Kosten: $${lo}–$${hi} (3 Versuche + Vergleich), getrennt von den Kosten.${p === 1 ? ' Lohnt sich ab der ersten Wiederholung.' : p > 1 ? ` Lohnt sich, wenn sich diese Aufgabe etwa ${p}-mal wiederholt.` : ''}\n` +
+    `Zum Starten: /modelo probar ${t} go`,
+  trialStarted: m => `model-router: Test mit ${m} läuft. Danach entscheide mit /modelo probar ok oder /modelo probar no.`,
+  trialRunning: 'model-router: es läuft schon ein Test. Entscheide mit /modelo probar ok oder /modelo probar no.',
+  trialNone: 'model-router: es läuft kein Test.',
+  trialSaved: m => `model-router: als Entscheidung „getestet 3/3“ mit ${m} gespeichert. Der Klassifizierer nutzt sie als Hinweis für ähnliche Aufgaben; sie verfällt, wenn sich die Modellversion ändert. /modelo olvidar löscht sie.`,
+  trialDropped: 'model-router: Test verworfen; nichts wird gespeichert.',
   forget: 'Vergessen',
   forgotten: 'model-router: deine Entscheidungen und das Protokoll sind vergessen; der Router folgt wieder nur dem Leitfaden.',
   logEmpty: 'model-router: noch keine Entscheidungen protokolliert.',
@@ -220,6 +279,7 @@ const de: Strings = {
     '/modelo opus high              — Modell und Aufwand hier fixieren\n' +
     '/modelo libre                  — zurück zum Modell der App\n' +
     '/modelo idioma es|en|de|fr     — Sprache der Mod' +
+    '\n/modelo probar sonnet|haiku    — testet die letzte Aufgabe mit einem günstigeren Modell' +
     '\n/modelo olvidar                — vergisst deine gelernten Entscheidungen',
 }
 
@@ -264,6 +324,21 @@ const fr: Strings = {
   savingsRow: 'Coût',
   savings: (u, o, p) => `cette conversation $${u} · toujours Opus $${o}${p > 0 ? ` · tu économises ${p}%` : p < 0 ? ` · ${-p}% de plus` : ''}`,
   learned: n => `apprend de ${n} décision${n === 1 ? '' : 's'} de ta part`,
+  tested: n => `(${n} testée${n === 1 ? '' : 's'})`,
+  trialSpend: u => `tests $${u}`,
+  trialUsage: 'model-router : /modelo probar sonnet|haiku montre ce que coûterait tester la dernière tâche avec ce modèle ; puis /modelo probar sonnet go la lance, et /modelo probar ok|no donne ton verdict.',
+  trialNoTask: 'model-router : il n’y a pas de tâche classée à tester dans cette conversation. Active le routeur (Suggérer ou Auto) et fais d’abord la tâche.',
+  trialNotCheaper: (t, f) => `model-router : ${t} n’est pas moins cher que le modèle qui a fait la tâche (${f}). On ne teste que vers le bas.`,
+  trialExcluded: 'model-router : cette tâche n’est pas testée : elle est risquée ou agit hors du dépôt (déploiements, e-mails, bases de données), et la répéter 3 fois n’est pas sûr.',
+  trialEstimate: (m, lo, hi, p, t) =>
+    `model-router : tester ${m} lance 3 sous-agents sur ${m}, chacun dans son worktree, avec ton message d’origine ; puis le modèle de la conversation les compare à une liste de vérifications et tu décides.\n` +
+    `Coût estimé : $${lo}–$${hi} (3 essais + la comparaison), à part du coût.${p === 1 ? ' Rentable dès la première répétition.' : p > 1 ? ` Rentable si cette tâche revient environ ${p} fois.` : ''}\n` +
+    `Pour la lancer : /modelo probar ${t} go`,
+  trialStarted: m => `model-router : test avec ${m} en cours. À la fin, décide avec /modelo probar ok ou /modelo probar no.`,
+  trialRunning: 'model-router : un test est déjà en cours. Décide avec /modelo probar ok ou /modelo probar no.',
+  trialNone: 'model-router : aucun test en cours.',
+  trialSaved: m => `model-router : enregistré comme décision « testé 3/3 » avec ${m}. Le classifieur s’en sert comme indice pour les tâches semblables ; elle expire si la version du modèle change. /modelo olvidar l’efface.`,
+  trialDropped: 'model-router : test abandonné ; rien n’est enregistré.',
   forget: 'Oublier',
   forgotten: 'model-router : tes décisions et le journal sont oubliés ; le routeur suit de nouveau le guide seul.',
   logEmpty: 'model-router : aucune décision enregistrée pour l’instant.',
@@ -277,6 +352,7 @@ const fr: Strings = {
     '/modelo opus high              — fixer modèle et effort ici\n' +
     "/modelo libre                  — revenir au modèle de l'app\n" +
     '/modelo idioma es|en|de|fr     — langue du mod' +
+    '\n/modelo probar sonnet|haiku    — teste la dernière tâche avec un modèle moins cher' +
     '\n/modelo olvidar                — oublie tes décisions apprises',
 }
 
