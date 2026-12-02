@@ -23,6 +23,8 @@ Anthropic's guide: models know different amounts; effort is how hard they try. E
 
 Quick test for Sonnet: *can the person say what "done" looks like in one sentence?* If yes, Sonnet is enough.
 
+**Skills:** if an installed skill covers the task (a written, fixed workflow), say so in the same line: "there is a skill for this; Sonnet is enough". Do not install or load skills yourself; the app loads a matching skill on its own. The risk floor below still wins.
+
 **Risk floor:** if a mistake would be hard to undo (production systems or deploys, deleting or migrating real data, security, credentials or permissions, money, contracts, taxes, legal or medical matters), never recommend less than **Opus with high effort**, however simple the task looks.
 
 ## 2. Pick the effort (stop at the first yes)

@@ -36,6 +36,7 @@ const lastAtAtom = atom({ plugin: 'model-router', key: 'lastAt' } as const, null
 const lastPromptAtom = atom({ plugin: 'model-router', key: 'lastPrompt' } as const, null)
 const spendAtom = atom({ plugin: 'model-router', key: 'spend' } as const, { usd: 0, opusUsd: 0 })
 const learnedAtom = atom({ plugin: 'model-router', key: 'learned' } as const, 0)
+const skillAtom = atom({ plugin: 'model-router', key: 'skill' } as const, null)
 
 const TIERS: readonly Tier[] = ['haiku', 'sonnet', 'opus', 'fable']
 const EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
@@ -233,10 +234,30 @@ async function decisions($: EngineInterface): Promise<Decision[]> {
   return Array.isArray(raw) ? (raw as Decision[]).filter(d => TIERS.includes(d?.chosen) && TIERS.includes(d?.proposed)) : []
 }
 
+// --- Skills -------------------------------------------------------------------------
+// Claude Code ya carga sola la skill instalada que encaja, con cualquier modelo; el enrutador
+// no la añade (meterla en el prompt del sistema a mitad de conversación vaciaría la caché).
+// Solo anota qué skill guió la tarea, para que la decisión diga por qué bastó un modelo más
+// barato: «con la skill X». Solo el nombre, nunca su contenido.
+const cleanSkill = (name: string) => name.replace(/[^\w:.\-]/g, '').slice(0, 60)
+
+/** Pone la skill en la decisión del último mensaje clasificado, si aún no tiene ninguna. */
+async function tagSkill($: EngineInterface, skill: string) {
+  const text = await read($, lastPromptAtom)
+  if (!text) return
+  const excerpt = text.slice(0, EXCERPT)
+  const all = await decisions($)
+  const i = all.findIndex(d => d.text === excerpt && !d.skill)
+  if (i < 0) return
+  all[i] = { ...all[i], skill } as Decision
+  await $.store.set('decisions', all)
+}
+
 async function learn($: EngineInterface, proposed: Route, chosen: Tier, chosenEffort: Effort) {
   const text = await read($, lastPromptAtom)
   if (!text) return
   if (proposed.model === chosen && proposed.effort === chosenEffort) return
+  const skill = await read($, skillAtom)
   const d: Decision = {
     text: text.slice(0, EXCERPT),
     proposed: proposed.model,
@@ -244,6 +265,7 @@ async function learn($: EngineInterface, proposed: Route, chosen: Tier, chosenEf
     chosen,
     chosenEffort,
     at: Date.now(),
+    ...(skill ? { skill } : {}),
   }
   const all = [...(await decisions($)).filter(x => x.text !== d.text), d].slice(-MAX_DECISIONS)
   await $.store.set('decisions', all)
@@ -295,9 +317,12 @@ function examples(list: Decision[]): string {
   if (list.length === 0) return ''
   const lines = list.map(
     d =>
-      `- "${d.text.replace(/\s+/g, ' ')}" → router said ${d.proposed} ${d.proposedEffort}; the user chose ${d.chosen} ${d.chosenEffort}`,
+      `- "${d.text.replace(/\s+/g, ' ')}" → router said ${d.proposed} ${d.proposedEffort}; the user chose ${d.chosen} ${d.chosenEffort}${d.skill ? ` (with skill ${d.skill})` : ''}`,
   )
-  return `\n\nThis user's own corrections to past routing (oldest first). They show this user's goals. When a new message is similar to one of these, prefer what the user chose over the general guide:\n${lines.join('\n')}`
+  const withSkill = list.some(d => d.skill)
+    ? ` "With skill X" means an installed skill guided that task, which is why a cheaper model was enough; the same kind of task will load the same skill again.`
+    : ''
+  return `\n\nThis user's own corrections to past routing (oldest first). They show this user's goals. When a new message is similar to one of these, prefer what the user chose over the general guide.${withSkill}\n${lines.join('\n')}`
 }
 
 /** Lo que el enrutador había decidido o propuesto en esta conversación, si lo hay. */
@@ -545,7 +570,10 @@ export const register: Register = on => {
     // El clasificador también cuesta: cuenta en el gasto (y no en «siempre Opus», que no lo usaría).
     if (r.isAnswered) await addSpend($, costUsd('haiku', r.usage), 0)
     const c = r.isAnswered ? parse(r.text) : null
-    if (c && !('same' in c)) await update($, lastPromptAtom, () => e.text)
+    if (c && !('same' in c)) {
+      await update($, lastPromptAtom, () => e.text)
+      await update($, skillAtom, () => null)
+    }
     if (!c || 'same' in c) return next(e)
     // Cambiar es gratis en el primer mensaje (aún no hay caché) y cuando la caché ya caducó.
     const isFree = (await isFresh($)) || (await isCold($))
@@ -614,6 +642,22 @@ export const register: Register = on => {
         await addSpend($, costUsd(tier, u), costUsd('opus', u))
         await save($)
       }
+    }
+    return res
+  })
+
+  // --- 2b. Anotar la skill que guía la tarea (no cambia nada de lo que lee el modelo)
+  // (Sin .catch: reintentar con next(e) expandiría la skill dos veces. Lo nuestro no puede romper la skill.)
+  on('skill.prompt', async ($, e, next) => {
+    const res = await next(e)
+    try {
+      const skill = cleanSkill(e.skill)
+      if (skill && (await read($, modeAtom)) !== 'off') {
+        await update($, skillAtom, () => skill)
+        await tagSkill($, skill)
+      }
+    } catch {
+      // Anotar la skill es opcional: si falla, la skill sigue igual.
     }
     return res
   })

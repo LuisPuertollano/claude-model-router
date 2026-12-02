@@ -37,6 +37,8 @@ export type Decision = {
   chosen: Tier
   chosenEffort: Effort
   at: number
+  /** La skill que guió la tarea, si se usó una (desde la 1.6): explica por qué bastó un modelo más barato. */
+  skill?: string
 }
 
 /** Qué hizo el enrutador con un mensaje: lo aplicó, lo sugirió o siguió igual. */
@@ -87,6 +89,8 @@ declare module 'claude-code' {
       spend: Spend
       /** Cuántas decisiones tuyas tiene en cuenta el clasificador. */
       learned: number
+      /** La última skill usada en esta conversación desde el último mensaje clasificado. */
+      skill: string | null
     }
   }
 }
