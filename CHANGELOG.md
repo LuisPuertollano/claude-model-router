@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0 — 2026-12-02
+
+- Skills: when an installed skill guided a task and you correct the router to another model, the correction is saved "with skill X", and the classifier reads it as the reason a cheaper model was enough. Only the skill's name is kept, on this computer. The router never adds a skill to the prompt: Claude Code already loads a matching skill by itself, and adding one mid-conversation would empty the cache.
+- `model-advisor` (Chat and Cowork) says when an installed skill covers the task, so Sonnet is enough; installing skills stays manual.
+- Checked in a real Claude Code session: see docs/verification.md.
+
 ## 1.5.0 — 2026-12-01
 
 - `/modelo log` shows the router's latest decisions: model and effort, whether it applied, suggested or kept them, whether the switch was free, the reason, and the start of the message. Only the first 80 characters, only on this computer, the last 50. `/modelo olvidar` now clears the log too.

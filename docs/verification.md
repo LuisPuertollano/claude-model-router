@@ -44,6 +44,18 @@ The same calls show Claude Code writing the cache with a **one-hour** lifetime (
 
 Source: https://platform.claude.com/docs/en/build-with-claude/prompt-caching. The cache lives 5 minutes or 1 hour from the start of the last request that read or wrote it; each read renews it. model-router takes the lifetime from each request's usage and adds one minute of margin before treating the cache as expired.
 
-## 5. Tests
+## 5. Skills in corrections
 
-`claude plugin test .` (26 tests) and `claude plugin validate .` run on every push and pull request (GitHub Actions).
+2026-12-02, Claude Code 2.1.334, version 1.6.0, one `claude -p --input-format stream-json` process (one conversation) with a project skill `informe-semanal` (a fixed three-line sales report): `/modelo auto`, then the request (the router chose Sonnet low), then `/modelo haiku low` (a correction), then `/informe-semanal`. The saved decision:
+
+```
+{ "proposed": "sonnet", "proposedEffort": "low", "chosen": "haiku", "chosenEffort": "low", "skill": "informe-semanal" }
+```
+
+- Corrections need one running conversation: separate `claude -p --resume` calls start a new process each time and lose the last classified message, so nothing is learned there (true before 1.6.0 too).
+- Not checked: whether, with that example, the classifier later picks the cheaper model for a similar task. It receives the example as a hint, not a rule.
+- Not checked: skills preloaded into subagents. The engine reports them the same way, so they could also be noted.
+
+## 6. Tests
+
+`claude plugin test .` (28 tests) and `claude plugin validate .` run on every push and pull request (GitHub Actions).

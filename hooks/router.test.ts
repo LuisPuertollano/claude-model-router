@@ -224,6 +224,51 @@ test('aprende de tus correcciones, se las da al clasificador y las olvida si se 
   expect(store['decisions']).toEqual([])
 })
 
+test('una corrección recuerda la skill que guió la tarea y se la da al clasificador', async ($, on) => {
+  const store = engine(on)
+  const systems: string[] = []
+  on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }))
+  on('skill.prompt', (_: unknown, e: any) => ({ text: e.text }))
+  on('model.complete', (_: unknown, e: any) => {
+    if (e.system) systems.push(e.system)
+    return { value: { isAnswered: true, text: '{"model":"opus","effort":"high","reason":"r"}', usage } }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await run($, 'auto')
+  // Corrige antes de que corra la skill: la skill llega después, en la misma tarea.
+  await $.prompt.submit({ text: 'genera el informe semanal de ventas con la plantilla', origin: { kind: 'composer' } } as any)
+  await run($, 'sonnet medium')
+  await $.skill.prompt({ skill: 'informe-semanal', text: 'pasos del informe', frontmatter: {} } as any)
+  expect((store['decisions'] as any[])[0]).toMatchObject({ chosen: 'sonnet', skill: 'informe-semanal' })
+
+  // La skill corre antes de corregir: la decisión la lleva desde el principio.
+  await run($, 'libre')
+  await $.prompt.submit({ text: 'extrae las facturas de este correo a la hoja de gastos', origin: { kind: 'composer' } } as any)
+  await $.skill.prompt({ skill: 'gastos "x"', text: 'pasos', frontmatter: {} } as any)
+  await run($, 'haiku low')
+  expect((store['decisions'] as any[])[1]).toMatchObject({ chosen: 'haiku', skill: 'gastosx' })
+
+  // Un mensaje nuevo no hereda la skill del anterior.
+  await run($, 'libre')
+  await $.prompt.submit({ text: 'redacta un resumen corto de la reunión de ayer', origin: { kind: 'composer' } } as any)
+  await run($, 'sonnet low')
+  expect((store['decisions'] as any[])[2].skill).toBeUndefined()
+
+  await run($, 'libre')
+  await $.prompt.submit({ text: 'otro informe semanal, ahora el de compras', origin: { kind: 'composer' } } as any)
+  expect(systems.at(-1)).toContain('the user chose sonnet medium (with skill informe-semanal)')
+  expect(systems.at(-1)).toContain('"With skill X" means an installed skill guided that task')
+})
+
+test('con el enrutador apagado, usar una skill no guarda nada', async ($, on) => {
+  const store = engine(on)
+  on('skill.prompt', (_: unknown, e: any) => ({ text: e.text }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const res = await $.skill.prompt({ skill: 'commit', text: 'texto de la skill', frontmatter: {} } as any)
+  expect(res.text).toBe('texto de la skill')
+  expect(store['decisions']).toBeUndefined()
+})
+
 test('el gasto se calcula con una sola tabla de precios', async () => {
 
   const u = { input_tokens: 1_000_000, output_tokens: 0 }
