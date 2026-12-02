@@ -519,3 +519,167 @@ test('/modelo log enseña qué decidió el enrutador y por qué, y olvidar lo bo
   await run($, 'olvidar')
   expect(store['log']).toEqual([])
 })
+
+// --- /modelo probar ----------------------------------------------------------------
+const stepper = ($: any) => async (e: any) => {
+  const g = $.turn.step(e)
+  for (;;) {
+    const r = await g.next()
+    if (r.done) return r.value
+  }
+}
+const stepsAt = (on: any) => {
+  const big = { input_tokens: 1_000_000, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
+  on('turn.step', async function* (_: unknown, e: any) {
+    return {
+      turnId: e.turnId,
+      index: e.index,
+      answer: '',
+      toolUses: [],
+      stopReason: 'end_turn',
+      usage: { ...big, model: e.agentId ? 'claude-sonnet-5-5' : 'claude-opus-5-5' },
+    }
+  })
+}
+
+test('/modelo probar: enseña el coste, lanza la prueba y guarda «probado 3/3» solo con tu ok', async ($, on) => {
+  const store = engine(on, { lang: 'es' })
+  const submitted: any[] = []
+  on('prompt.submit', (_: unknown, e: any) => {
+    submitted.push(e)
+    return { text: e.text }
+  })
+  const systems: string[] = []
+  on('model.complete', (_: unknown, e: any) => {
+    if (e.system) systems.push(e.system)
+    return { value: { isAnswered: true, text: '{"model":"opus","effort":"high","risk":false,"reason":"r"}', usage } }
+  })
+  on('clock.after', () => ({ value: undefined })) // el temporizador salta en cuanto termina el comando
+  stepsAt(on)
+  const step = stepper($)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await run($, 'auto')
+  const task = 'añade validación de fechas al formulario de alta y sus tests'
+  await $.prompt.submit({ text: task, origin: { kind: 'composer' } } as any)
+  await step({ turnId: 't', index: 0, model: 'opus', messageCount: 1 }) // la tarea: 1M de entrada con Opus = $4
+
+  // 1. Solo enseña el coste: 3 × $2 (Sonnet) + 0,5–1,5 × $4 (comparar con Opus) = $8–$12; ahorra $2 por vez.
+  const est = await run($, 'probar sonnet')
+  expect(est.text).toContain('$8.00–$12.00')
+  expect(est.text).toContain('unas 6 veces')
+  expect(est.text).toContain('/modelo probar sonnet go')
+  expect(submitted.length).toBe(1)
+
+  // 2. go: un mensaje al modelo de la conversación, con el modelo, el worktree y el mensaje original.
+  const go = await run($, 'probar sonnet go')
+  expect(go.text).toContain('en marcha')
+  for (let i = 0; i < 50 && submitted.length < 2; i++) await Promise.resolve()
+  const prompt = submitted.at(-1)
+  expect(prompt.origin.kind).toBe('plugin')
+  expect(prompt.text).toContain('model "sonnet"')
+  expect(prompt.text).toContain('isolation "worktree"')
+  expect(prompt.text).toContain(task)
+  expect(prompt.text).toContain('Spanish')
+
+  // Lo que cuesta la prueba va aparte, no en el gasto.
+  const before = (store['conv:conv-A'] as any).spend.usd
+  await step({ turnId: 'u', index: 0, model: 'sonnet', messageCount: 3, agentId: 'a1' })
+  await step({ turnId: 'u', index: 1, model: 'opus', messageCount: 3 })
+  const spend = (store['conv:conv-A'] as any).spend
+  expect(spend.usd).toBe(before)
+  expect(Math.round(spend.trialUsd * 100)).toBe(600)
+
+  // 3. Tu veredicto.
+  const ok = await run($, 'probar ok')
+  expect(ok.text).toContain('probado 3/3')
+  expect((store['decisions'] as any[])[0]).toMatchObject({
+    proposed: 'opus',
+    chosen: 'sonnet',
+    tested: '3/3',
+    version: 'Sonnet 5.5',
+  })
+  expect((store['conv:conv-A'] as any).trial).toBeUndefined()
+
+  await run($, 'libre')
+  await $.prompt.submit({ text: 'añade validación de importes al formulario de pagos', origin: { kind: 'composer' } } as any)
+  expect(systems.at(-1)).toContain('(tested 3/3: sonnet did this task as well, checked by the user)')
+})
+
+test('/modelo probar no guarda nada, y no prueba lo arriesgado, lo externo ni hacia arriba', async ($, on) => {
+  const store = engine(on, { lang: 'es' })
+  on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }))
+  let answer = '{"model":"opus","effort":"medium","risk":false,"reason":"r"}'
+  on('model.complete', () => ({ value: { isAnswered: true, text: answer, usage } }))
+  on('clock.after', () => ({ value: undefined }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect((await run($, 'probar sonnet')).text).toContain('no hay una tarea')
+  await run($, 'auto')
+
+  await $.prompt.submit({ text: 'despliega la nueva versión del servicio de facturas', origin: { kind: 'composer' } } as any)
+  expect((await run($, 'probar sonnet')).text).toContain('no se prueba')
+  await run($, 'libre')
+  await $.prompt.submit({ text: 'envía un correo a todos los clientes con el aviso', origin: { kind: 'composer' } } as any)
+  expect((await run($, 'probar haiku')).text).toContain('no se prueba')
+
+  answer = '{"model":"sonnet","effort":"low","risk":false,"reason":"r"}'
+  await run($, 'libre')
+  await $.prompt.submit({ text: 'reescribe el texto de ayuda del comando de exportar', origin: { kind: 'composer' } } as any)
+  expect((await run($, 'probar sonnet')).text).toContain('no es más barato')
+
+  expect((await run($, 'probar haiku')).text).toContain('/modelo probar haiku go')
+  await run($, 'probar haiku go')
+  expect((await run($, 'probar no')).text).toContain('descartada')
+  expect(store['decisions']).toBeUndefined()
+  expect((await run($, 'probar ok')).text).toContain('no hay ninguna prueba')
+})
+
+test('/modelo probar funciona también con el modelo fijado a mano', async ($, on) => {
+  engine(on, { lang: 'es' })
+  on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }))
+  on('model.complete', () => ({ value: { isAnswered: true, text: '.', usage } })) // la cuenta tiene Opus
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await run($, 'opus high')
+  await $.prompt.submit({ text: 'añade un endpoint de salud al servidor con su test', origin: { kind: 'composer' } } as any)
+  await $.prompt.submit({ text: 'vale', origin: { kind: 'composer' } } as any)
+  expect((await run($, 'probar sonnet')).text).toContain('/modelo probar sonnet go')
+})
+
+test('una tarea nueva sin veredicto devuelve el gasto a su sitio, y el veredicto sigue valiendo', async ($, on) => {
+  const store = engine(on, { lang: 'es' })
+  on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }))
+  on('model.complete', () => ({ value: { isAnswered: true, text: '{"model":"opus","effort":"high","risk":false,"reason":"r"}', usage } }))
+  on('clock.after', () => ({ value: undefined }))
+  stepsAt(on)
+  const step = stepper($)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await run($, 'auto')
+  await $.prompt.submit({ text: 'añade validación de fechas al formulario de alta y sus tests', origin: { kind: 'composer' } } as any)
+  await step({ turnId: 't', index: 0, model: 'opus', messageCount: 1 })
+  await run($, 'probar sonnet')
+  await run($, 'probar sonnet go')
+  await $.prompt.submit({ text: 'ahora otra cosa: documenta el módulo de exportación', origin: { kind: 'composer' } } as any)
+  await step({ turnId: 'v', index: 0, model: 'opus', messageCount: 5 })
+  const spend = (store['conv:conv-A'] as any).spend
+  expect(Math.round(spend.usd)).toBe(8) // las dos tareas, $4 cada una
+  expect(spend.trialUsd ?? 0).toBeLessThan(0.001) // solo el clasificador de ese mensaje, antes de saber que era otra tarea
+  expect((await run($, 'probar ok')).text).toContain('probado 3/3')
+})
+
+test('una decisión probada caduca cuando cambia la versión del modelo', async ($, on) => {
+  const old = { text: 'informe', proposed: 'opus', proposedEffort: 'high', chosen: 'sonnet', chosenEffort: 'high', at: 1, tested: '3/3', version: 'Sonnet 5.4' }
+  const now = { ...old, text: 'otro informe', version: 'Sonnet 5.5' }
+  const plain = { ...old, text: 'sin probar', tested: undefined, version: undefined }
+  engine(on, { decisions: [old, now, plain] })
+  const systems: string[] = []
+  on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }))
+  on('model.complete', (_: unknown, e: any) => {
+    if (e.system) systems.push(e.system)
+    return { value: { isAnswered: true, text: '{"model":"opus","effort":"high","reason":"r"}', usage } }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await run($, 'auto')
+  await $.prompt.submit({ text: 'prepara el informe mensual de incidencias', origin: { kind: 'composer' } } as any)
+  expect(systems.at(-1)).not.toContain('"informe"')
+  expect(systems.at(-1)).toContain('"otro informe"')
+  expect(systems.at(-1)).toContain('"sin probar"')
+})

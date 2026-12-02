@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.0 — 2026-12-02
+
+- `/modelo probar sonnet|haiku`: test whether a cheaper model can do the last task. It first shows the estimated cost and after how many repeats it pays back; `/modelo probar sonnet go` then asks the conversation's model to run 3 subagents on that model, each in its own git worktree, with the original message, and to compare them with its own result against a checklist. `/modelo probar ok` saves a "tested 3/3" decision that the classifier reads as a hint for similar tasks; it expires when that model's version changes. `/modelo probar no` saves nothing.
+- Claude Code only, started by hand, never in the background, with Claude Code's own permissions. Risky tasks and tasks with effects outside the repository (deploys, email, databases) are refused. Only the first 160 characters and the verdict are stored.
+- The test's cost is counted apart from Spend, on its own line in the menu; the menu also says how many of your decisions were tested.
+- The task to test is the last message classified as new or, with a pinned model, your last message of 25 characters or more.
+- Checked end to end in a real session: see docs/verification.md.
+
 ## 1.6.0 — 2026-12-02
 
 - Skills: when an installed skill guided a task and you correct the router to another model, the correction is saved "with skill X", and the classifier reads it as the reason a cheaper model was enough. Only the skill's name is kept, on this computer. The router never adds a skill to the prompt: Claude Code already loads a matching skill by itself, and adding one mid-conversation would empty the cache.

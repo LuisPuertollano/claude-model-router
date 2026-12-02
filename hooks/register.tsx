@@ -1,11 +1,12 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Availability, Decision, Effort, Lang, LogEntry, LogOutcome, Mode, Palette, Route, Saved, Spend, Tier } from '../types'
+import type { Availability, Decision, Effort, Lang, LogEntry, LogOutcome, Mode, Palette, Route, Saved, Spend, TaskCost, Tier, Trial } from '../types'
 import { LANGS, LANG_NAME, STRINGS, langFromSetting } from './i18n'
 import { DOT, MENU, PALETTES, SWATCH } from './palettes'
 import { BENCH } from './bench'
 import { cacheWriteUsd, costUsd } from './prices'
+import type { Usage } from './prices'
 
 // Enrutador de modelo y esfuerzo para Claude Code, según "Which Claude model should
 // you build with?" (Anthropic, nov 2026). Todo es POR CONVERSACIÓN: cada una guarda
@@ -37,6 +38,10 @@ const lastPromptAtom = atom({ plugin: 'model-router', key: 'lastPrompt' } as con
 const spendAtom = atom({ plugin: 'model-router', key: 'spend' } as const, { usd: 0, opusUsd: 0 })
 const learnedAtom = atom({ plugin: 'model-router', key: 'learned' } as const, 0)
 const skillAtom = atom({ plugin: 'model-router', key: 'skill' } as const, null)
+const trialAtom = atom({ plugin: 'model-router', key: 'trial' } as const, null)
+const NO_COST: TaskCost = { haiku: 0, sonnet: 0, opus: 0, fable: 0 }
+const taskCostAtom = atom({ plugin: 'model-router', key: 'taskCost' } as const, NO_COST)
+const taskAtom = atom({ plugin: 'model-router', key: 'task' } as const, null)
 
 const TIERS: readonly Tier[] = ['haiku', 'sonnet', 'opus', 'fable']
 const EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
@@ -214,12 +219,40 @@ async function save($: EngineInterface) {
     effort: await read($, effortAtom),
     spend: await read($, spendAtom),
   }
+  const trial = await read($, trialAtom)
+  if (trial) s.trial = trial
   await $.store.set(await keyOf($), s)
 }
 
-/** Suma un gasto real y lo que habría costado con Opus. */
+/** Suma un gasto real y lo que habría costado con Opus. Durante una prueba de `/modelo probar`,
+ *  todo va a su propia línea: no es gasto de la tarea y no se compara con Opus. */
 async function addSpend($: EngineInterface, usd: number, opusUsd: number) {
-  await update($, spendAtom, s => ({ usd: s.usd + usd, opusUsd: s.opusUsd + opusUsd }))
+  if ((await read($, trialAtom))?.phase === 'running') {
+    await update($, spendAtom, s => ({ ...s, trialUsd: (s.trialUsd ?? 0) + usd }))
+    return
+  }
+  await update($, spendAtom, s => ({ ...s, usd: s.usd + usd, opusUsd: s.opusUsd + opusUsd }))
+}
+
+/** Empieza una tarea nueva: la que `/modelo probar` repetiría, con su coste desde cero. */
+async function newTask($: EngineInterface, text: string) {
+  // Una tarea nueva cierra la cuenta de una prueba lanzada: su veredicto aún se puede dar.
+  const tr = await read($, trialAtom)
+  if (tr?.phase === 'running') await update($, trialAtom, () => ({ ...tr, phase: 'done' as const }))
+  else if (tr?.phase === 'estimate') await update($, trialAtom, () => null)
+  await update($, taskAtom, () => text)
+  await update($, taskCostAtom, () => NO_COST)
+}
+
+/** Lo que una petición habría costado en cada modelo: base para estimar una prueba. */
+async function addTaskCost($: EngineInterface, u: Usage) {
+  if ((await read($, trialAtom))?.phase === 'running') return
+  await update($, taskCostAtom, c => ({
+    haiku: c.haiku + costUsd('haiku', u),
+    sonnet: c.sonnet + costUsd('sonnet', u),
+    opus: c.opus + costUsd('opus', u),
+    fable: c.fable + costUsd('fable', u),
+  }))
 }
 
 // --- Aprender de tus decisiones -----------------------------------------------------
@@ -231,7 +264,11 @@ const EXCERPT = 160
 
 async function decisions($: EngineInterface): Promise<Decision[]> {
   const raw = await $.store.get('decisions')
-  return Array.isArray(raw) ? (raw as Decision[]).filter(d => TIERS.includes(d?.chosen) && TIERS.includes(d?.proposed)) : []
+  return Array.isArray(raw)
+    ? (raw as Decision[]).filter(
+        d => TIERS.includes(d?.chosen) && TIERS.includes(d?.proposed) && (!d.version || d.version === LABEL[d.chosen]),
+      )
+    : []
 }
 
 // --- Skills -------------------------------------------------------------------------
@@ -317,12 +354,113 @@ function examples(list: Decision[]): string {
   if (list.length === 0) return ''
   const lines = list.map(
     d =>
-      `- "${d.text.replace(/\s+/g, ' ')}" → router said ${d.proposed} ${d.proposedEffort}; the user chose ${d.chosen} ${d.chosenEffort}${d.skill ? ` (with skill ${d.skill})` : ''}`,
+      `- "${d.text.replace(/\s+/g, ' ')}" → router said ${d.proposed} ${d.proposedEffort}; the user chose ${d.chosen} ${d.chosenEffort}${d.skill ? ` (with skill ${d.skill})` : ''}${d.tested ? ` (tested ${d.tested}: ${d.chosen} did this task as well, checked by the user)` : ''}`,
   )
   const withSkill = list.some(d => d.skill)
     ? ` "With skill X" means an installed skill guided that task, which is why a cheaper model was enough; the same kind of task will load the same skill again.`
     : ''
   return `\n\nThis user's own corrections to past routing (oldest first). They show this user's goals. When a new message is similar to one of these, prefer what the user chose over the general guide.${withSkill}\n${lines.join('\n')}`
+}
+
+// --- Probar un modelo más barato: `/modelo probar` ---------------------------------------
+// Solo en Claude Code, solo a mano y nunca en segundo plano. Tras una tarea que salió bien,
+// `/modelo probar sonnet` enseña lo que costaría; `… go` le pide al modelo de la conversación que
+// lance 3 subagentes con ese modelo, cada uno en su worktree (la herramienta Agent, con los
+// permisos de Claude Code), con tu mensaje original, y que los compare con una lista de
+// comprobaciones. Tú das el veredicto: `/modelo probar ok` lo guarda como decisión «probado 3/3»,
+// una pista para el clasificador (no una regla), que caduca si cambia la versión del modelo.
+// Lo que cuestan las pruebas va en su propia línea, no en el gasto.
+// Fuera: tareas con riesgo (los suelos mandan) y con efectos fuera del repositorio.
+const EXTERNAL = new RegExp(
+  [
+    String.raw`\b(deploy|despleg|desplieg|bereitstell|déplo)`,
+    String.raw`\b(publish|publica|publiz|veröffentlich)`,
+    String.raw`\b(e-?mails?|correos?|mails?|courriels?)\b`,
+    String.raw`\b(send|env[ií]a|enviar|senden|schick|envoie|envoyer)\b`,
+    String.raw`\b(databases?|base de datos|datenbank|base de données|migrat|migra[cr])`,
+    String.raw`\bgit\s+push\b|\bnpm\s+publish\b`,
+  ].join('|'),
+  'i',
+)
+const TRIALS = 3
+const GO_WORDS = new Set(['go', 'ya', 'start', 'los', 'empezar', 'lancer'])
+const OK_WORDS = new Set(['ok', 'sí', 'si', 'yes', 'ja', 'oui'])
+const NO_WORDS = new Set(['no', 'nein', 'non'])
+
+function trialPrompt(tr: Trial, lang: string): string {
+  return `model-router trial, started by the user with "/modelo probar ${tr.target} go". Goal: find out whether ${LABEL[tr.target]} can do the task you just finished as well as you did. Follow these steps exactly.
+1. Write a checklist of 3 to 6 concrete checks that your own result passes (files changed, behaviour, tests, format). Check your result against it first and drop any check it does not pass.
+2. Launch ${TRIALS} subagents in parallel with the Agent tool, each with model "${tr.target}", isolation "worktree", and as prompt the user's original request below, verbatim. Give them no hints, no plan and nothing from your solution. Tell them not to deploy, send messages, push, or change anything outside their worktree.
+<<<
+${tr.text}
+>>>
+3. Compare each subagent's result with yours against the checklist.
+4. Answer in ${lang}: a short table (trial × check, pass or fail) and one line per trial. If all ${TRIALS} pass, tell the user they can save it with /modelo probar ok; otherwise with /modelo probar no. Do not save anything yourself. Say plainly that passing on one task does not prove that similar tasks will go as well.
+5. Remove the worktrees and branches the subagents left, unless the user asks to keep one.`
+}
+
+/** `/modelo probar <modelo>`: comprueba que tiene sentido y enseña lo que costaría. */
+async function trialEstimate($: EngineInterface, target: Tier): Promise<string> {
+  const s = await t($)
+  const text = await read($, taskAtom)
+  if (!text) return s.trialNoTask
+  const from = await current($)
+  if (!from || RANK[target] >= RANK[from]) return s.trialNotCheaper(LABEL[target], from ? LABEL[from] : s.appModel)
+  if (RISKY.test(text) || EXTERNAL.test(text)) return s.trialExcluded
+  const cost = await read($, taskCostAtom)
+  const tr: Trial = { target, from, effort: (await read($, routeAtom))?.effort ?? 'medium', text, phase: 'estimate' }
+  await update($, trialAtom, () => tr)
+  await save($)
+  if (cost[from] === 0) return s.trialEstimate(LABEL[target], '?', '?', 0, target)
+  // Cada subagente empieza sin el contexto de la conversación: suele costar menos que la tarea original.
+  // Comparar los resultados (leer 3 worktrees con el modelo de la conversación) costó 1,2 × la tarea
+  // en la prueba real de docs/verification.md: se estima entre 0,5 × y 1,5 ×.
+  const trials = TRIALS * cost[target]
+  const lo = trials + 0.5 * cost[from]
+  const hi = trials + 1.5 * cost[from]
+  const saving = cost[from] - cost[target]
+  const payback = saving > 0 ? Math.ceil(hi / saving) : 0
+  return s.trialEstimate(LABEL[target], fmtUsd(lo), fmtUsd(hi), payback, target)
+}
+
+/** `/modelo probar <modelo> go`: lanza la prueba con un mensaje al modelo de la conversación. */
+async function trialGo($: EngineInterface, target: Tier): Promise<string> {
+  const s = await t($)
+  const tr = await read($, trialAtom)
+  if (tr?.phase === 'running') return s.trialRunning
+  if (!tr || tr.phase !== 'estimate' || tr.target !== target) return trialEstimate($, target)
+  const run: Trial = { ...tr, phase: 'running' }
+  await update($, trialAtom, () => run)
+  await save($)
+  // Claude Code no deja enviar un mensaje desde el propio comando (esperaría al turno que el
+  // comando sostiene): se envía con un temporizador, en cuanto el comando ha terminado.
+  const text = trialPrompt(run, LANG_NAME[await read($, langAtom)])
+  $.clock.after(0, () => void $.prompt.submit({ text }).catch(() => undefined))
+  return s.trialStarted(LABEL[target])
+}
+
+/** `/modelo probar ok|no`: tu veredicto. Solo con `ok` se guarda algo. */
+async function trialVerdict($: EngineInterface, isOk: boolean): Promise<string> {
+  const s = await t($)
+  const tr = await read($, trialAtom)
+  if (!tr || tr.phase === 'estimate') return s.trialNone
+  await update($, trialAtom, () => null)
+  await save($)
+  if (!isOk) return s.trialDropped
+  const d: Decision = {
+    text: tr.text.slice(0, EXCERPT),
+    proposed: tr.from,
+    proposedEffort: tr.effort,
+    chosen: tr.target,
+    chosenEffort: tr.effort,
+    at: Date.now(),
+    tested: `${TRIALS}/${TRIALS}`,
+    version: LABEL[tr.target],
+  }
+  const all = [...(await decisions($)).filter(x => x.text !== d.text), d].slice(-MAX_DECISIONS)
+  await $.store.set('decisions', all)
+  await update($, learnedAtom, () => all.length)
+  return s.trialSaved(LABEL[tr.target])
 }
 
 /** Lo que el enrutador había decidido o propuesto en esta conversación, si lo hay. */
@@ -476,6 +614,7 @@ export const register: Register = on => {
     )
     await update($, pendingAtom, () => null)
     await update($, spendAtom, () => (isSaved(saved) && isSpend(saved.spend) ? saved.spend : { usd: 0, opusUsd: 0 }))
+    await update($, trialAtom, () => (isSaved(saved) && saved.trial && TIERS.includes(saved.trial.target) ? saved.trial : null))
     const learnedCount = (await decisions($)).length
     await update($, learnedAtom, () => learnedCount)
     const stored = await $.store.get('lang')
@@ -505,15 +644,15 @@ export const register: Register = on => {
     }
     await $.command.register({
       name: 'modelo',
-      description: 'model-router: auto | sugerir | off | opus high | libre | olvidar | idioma es|en|de|fr',
-      argumentHint: '[auto|sugerir|off|libre|log|olvidar|bench|haiku|sonnet|opus|fable] [effort] | idioma <es|en|de|fr>',
+      description: 'model-router: auto | sugerir | off | opus high | libre | probar | olvidar | idioma es|en|de|fr',
+      argumentHint: '[auto|sugerir|off|libre|log|olvidar|bench|haiku|sonnet|opus|fable] [effort] | probar <sonnet|haiku> [go] | probar ok|no | idioma <es|en|de|fr>',
     })
     return next(e)
   })
 
   on('command.run', { command: 'modelo' }, async ($, e) => {
     // Admite lo que la pista sugiere tal cual: «[auto]», «<es>», «auto|sugerir».
-    const [first = '', second = ''] = e.args.toLowerCase().replace(/[\[\]<>|,]/g, ' ').trim().split(/\s+/)
+    const [first = '', second = '', third = ''] = e.args.toLowerCase().replace(/[\[\]<>|,]/g, ' ').trim().split(/\s+/)
     const text = (s: string) => ({ text: s, isTextDisplayOnly: true as const })
 
     if (['idioma', 'lang', 'language', 'sprache', 'langue'].includes(first)) {
@@ -527,6 +666,14 @@ export const register: Register = on => {
       return text((await t($)).cmdMode(first as Mode))
     }
     if (first === 'bench') return text(await bench($))
+    if (['probar', 'try', 'testen', 'essayer'].includes(first)) {
+      if (OK_WORDS.has(second)) return text(await trialVerdict($, true))
+      if (NO_WORDS.has(second)) return text(await trialVerdict($, false))
+      if (second === 'haiku' || second === 'sonnet') {
+        return text(GO_WORDS.has(third) ? await trialGo($, second) : await trialEstimate($, second))
+      }
+      return text((await t($)).trialUsage)
+    }
     if (first === 'log' || first === 'registro') return text(await showLog($))
     if (['olvidar', 'forget', 'vergessen', 'oublier'].includes(first)) {
       await forget($)
@@ -563,6 +710,10 @@ export const register: Register = on => {
     const mode = await read($, modeAtom)
     const route = await read($, routeAtom)
     const isHuman = HUMAN_ORIGINS.has(e.origin.kind)
+    // Con un modelo fijado no se clasifica, pero el mensaje sigue siendo la tarea que `/modelo probar` repite.
+    if (mode !== 'off' && !e.command && !e.isMeta && isHuman && route?.isPinned && e.text.trim().length >= 25) {
+      await newTask($, e.text)
+    }
     if (mode === 'off' || e.command || e.isMeta || !isHuman || route?.isPinned) return next(e)
     if (route && e.text.trim().length < 25) return next(e)
 
@@ -573,6 +724,7 @@ export const register: Register = on => {
     if (c && !('same' in c)) {
       await update($, lastPromptAtom, () => e.text)
       await update($, skillAtom, () => null)
+      await newTask($, e.text)
     }
     if (!c || 'same' in c) return next(e)
     // Cambiar es gratis en el primer mensaje (aún no hay caché) y cuando la caché ya caducó.
@@ -619,6 +771,7 @@ export const register: Register = on => {
       const tier = res.usage ? tierOf(res.usage.model) : null
       if (res.usage && tier && (await read($, modeAtom)) !== 'off') {
         await addSpend($, costUsd(tier, res.usage), costUsd('opus', res.usage))
+        await addTaskCost($, res.usage)
       }
       return res
     }
@@ -640,6 +793,7 @@ export const register: Register = on => {
       const tier = tierOf(u.model)
       if (tier) {
         await addSpend($, costUsd(tier, u), costUsd('opus', u))
+        await addTaskCost($, u)
         await save($)
       }
     }
@@ -817,6 +971,8 @@ ${e.prompt}`) && RANK[model] < RANK.opus) model = cap && RANK[cap] < RANK.opus ?
     const spend = await read($, spendAtom)
     const learned = await read($, learnedAtom)
     const pct = spend.opusUsd > 0 ? Math.round((1 - spend.usd / spend.opusUsd) * 100) : 0
+    const tested = learned > 0 ? (await decisions($)).filter(d => d.tested).length : 0
+    const trialUsd = spend.trialUsd ?? 0
     const onForget = async () => {
       await forget($)
       $.ui.toast((await t($)).forgotten)
@@ -861,7 +1017,7 @@ ${e.prompt}`) && RANK[model] < RANK.opus) model = cap && RANK[cap] < RANK.opus ?
           efforts.map(ef => opt(`router-effort-${ef}`, ef, activeEffort === ef, () => onEffort(ef))),
         )}
         {row(s.langLabel, LANGS.map(l => opt(`router-lang-${l}`, l.toUpperCase(), l === lang, () => onLang(l))))}
-        {spend.usd > 0 || learned > 0
+        {spend.usd > 0 || learned > 0 || trialUsd > 0
           ? row(s.savingsRow, [
               ...(spend.usd > 0
                 ? [
@@ -870,11 +1026,20 @@ ${e.prompt}`) && RANK[model] < RANK.opus) model = cap && RANK[cap] < RANK.opus ?
                     </Text>,
                   ]
                 : []),
+              ...(trialUsd > 0
+                ? [
+                    <Text key="router-trials" color={C?.dim} dimColor={!C}>
+                      {spend.usd > 0 ? '· ' : ''}
+                      {s.trialSpend(fmtUsd(trialUsd))}
+                    </Text>,
+                  ]
+                : []),
               ...(learned > 0
                 ? [
                     <Text key="router-learned" color={C?.dim} dimColor={!C}>
                       {spend.usd > 0 ? '· ' : ''}
                       {s.learned(learned)}
+                      {tested > 0 ? ` ${s.tested(tested)}` : ''}
                     </Text>,
                     opt('router-forget', s.forget, false, onForget),
                   ]

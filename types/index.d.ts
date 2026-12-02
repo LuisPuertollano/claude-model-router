@@ -23,10 +23,34 @@ export type Saved = {
   effort?: Effort | null
   /** Gasto de esta conversación. Ausente en datos de antes de la 1.0; sin subagentes antes de la 1.2. */
   spend?: Spend
+  /** Prueba de `/modelo probar` en curso o propuesta (desde la 1.7). */
+  trial?: Trial | null
 }
 
+/** Una prueba de `/modelo probar`: ¿puede un modelo más barato hacer la última tarea? */
+export type Trial = {
+  /** El modelo que se prueba. */
+  target: Tier
+  /** El modelo que hizo la tarea. */
+  from: Tier
+  effort: Effort
+  /** El mensaje de la tarea, entero (solo vive en esta conversación; se guardan 160 caracteres). */
+  text: string
+  /** `estimate`: se enseñó el coste y falta `go`; `running`: lanzada (su gasto va aparte);
+   *  `done`: empezaste otra tarea sin dar veredicto (el gasto vuelve a contar normal). */
+  phase: 'estimate' | 'running' | 'done'
+}
+
+/** Lo que costó la última tarea en cada modelo (hilo principal y subagentes), para estimar una prueba. */
+export type TaskCost = Record<Tier, number>
+
 /** Lo gastado en una conversación (hilo principal, subagentes y clasificador) y lo que habría costado lo mismo siempre con Opus, en dólares. */
-export type Spend = { usd: number; opusUsd: number }
+export type Spend = {
+  usd: number
+  opusUsd: number
+  /** Lo que costaron las pruebas de `/modelo probar`: aparte, no cuenta en `usd` (desde la 1.7). */
+  trialUsd?: number
+}
 
 /** Una decisión tuya que corrige al enrutador: se guarda en $.store (`decisions`) y se da como ejemplo al clasificador. */
 export type Decision = {
@@ -39,6 +63,10 @@ export type Decision = {
   at: number
   /** La skill que guió la tarea, si se usó una (desde la 1.6): explica por qué bastó un modelo más barato. */
   skill?: string
+  /** Probado con `/modelo probar` y aprobado por ti (desde la 1.7): «3/3». */
+  tested?: string
+  /** Versión del modelo probado («Sonnet 5.5»): la decisión caduca si cambia. */
+  version?: string
 }
 
 /** Qué hizo el enrutador con un mensaje: lo aplicó, lo sugirió o siguió igual. */
@@ -91,6 +119,12 @@ declare module 'claude-code' {
       learned: number
       /** La última skill usada en esta conversación desde el último mensaje clasificado. */
       skill: string | null
+      /** Prueba de `/modelo probar` de esta conversación. */
+      trial: Trial | null
+      /** Lo que lleva costado la tarea actual en cada modelo, desde que empezó. */
+      taskCost: TaskCost
+      /** La tarea actual: el último mensaje clasificado como nuevo o, con un modelo fijado, el último de 25 caracteres o más. */
+      task: string | null
     }
   }
 }
