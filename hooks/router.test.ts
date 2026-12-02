@@ -325,7 +325,7 @@ test('si el clasificador responde algo ilegible, no cambia nada y el mensaje sig
 test('si el clasificador no contesta a tiempo, no cambia nada', async ($, on) => {
   const store = engine(on)
   on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }))
-  on('model.complete', () => ({ value: { isAnswered: false, reason: 'timeout', usage } }))
+  on('model.complete', () => ({ value: { isAnswered: false, reason: 'aborted', usage } }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await run($, 'auto')
   await $.prompt.submit({ text: 'explícame por qué falla este test de integración', origin: { kind: 'composer' } } as any)
