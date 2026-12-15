@@ -5,7 +5,7 @@ import type { Availability, Decision, Effort, Lang, LogEntry, LogOutcome, Mode, 
 import { LANGS, LANG_NAME, STRINGS, langFromSetting } from './i18n'
 import { DOT, MENU, PALETTES, SWATCH } from './palettes'
 import { BENCH } from './bench'
-import { cacheWriteUsd, costUsd } from './prices'
+import { cacheWriteUsd, costUsd, paybackRequests } from './prices'
 import type { Usage } from './prices'
 
 // Enrutador de modelo y esfuerzo para Claude Code, según "Which Claude model should
@@ -42,6 +42,9 @@ const trialAtom = atom({ plugin: 'model-router', key: 'trial' } as const, null)
 const NO_COST: TaskCost = { haiku: 0, sonnet: 0, opus: 0, fable: 0 }
 const taskCostAtom = atom({ plugin: 'model-router', key: 'taskCost' } as const, NO_COST)
 const taskAtom = atom({ plugin: 'model-router', key: 'task' } as const, null)
+const lastOutAtom = atom({ plugin: 'model-router', key: 'lastOut' } as const, 0)
+const dwellAtom = atom({ plugin: 'model-router', key: 'dwell' } as const, 0)
+const toolErrAtom = atom({ plugin: 'model-router', key: 'toolErrors' } as const, {} as Record<string, number>)
 
 const TIERS: readonly Tier[] = ['haiku', 'sonnet', 'opus', 'fable']
 const EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
@@ -75,17 +78,23 @@ Never use max.
 
 Risk: answer "risk":true when a mistake could do harm that is hard to undo: production systems or deploys, deleting or migrating real data, security, credentials or permissions, money, contracts, taxes, legal or medical matters. Otherwise "risk":false.
 
+Kind of work, with "sure" = how sure you are of it, from 0 to 1:
+- "run": only run commands or checks that are already specified and look at the output: run the tests, the build or the linter, follow a given list of shell steps, verify that something works. Many tool calls, little judgment.
+- "ask": a question to answer in a few steps.
+- "work": anything else: write or change code or documents, debug, design, research, decide.
+
 If the message is a short continuation of what came before ("yes", "do it", "go on", "ok", a small correction, in any language), answer {"same":true}.
 
 Answer ONLY with one line of JSON:
-{"model":"haiku|sonnet|opus|fable","effort":"low|medium|high|xhigh","risk":true|false,"reason":"reason in LANGUAGE, at most 10 words"}`
+{"model":"haiku|sonnet|opus|fable","effort":"low|medium|high|xhigh","risk":true|false,"kind":"run|ask|work","sure":0.0-1.0,"reason":"reason in LANGUAGE, at most 10 words"}`
 
 const SUB_RULES = `You choose the model for a Claude subagent. Answer with ONE word: haiku, sonnet or opus.
 - haiku: only reads and reports: find files or code, read logs or test output, summarize documents, gather data from the web. Mistakes are easy to spot.
 - sonnet: scoped work with clear instructions: apply well-specified changes, review a diff against given criteria, draft from a template, research one concrete question.
 - opus: needs its own judgment or several chained decisions: design, debug something with no known cause, broad code changes, analysis whose conclusions matter.`
 
-type Classified = { same: true } | { model: Tier; effort: Effort; reason: string; risk: boolean }
+type Kind = 'run' | 'ask' | 'work'
+type Classified = { same: true } | { model: Tier; effort: Effort; reason: string; risk: boolean; kind: Kind; sure: number }
 
 /** La llamada al clasificador, la misma para los mensajes y para `/modelo bench`. */
 async function classify($: EngineInterface, text: string, current: string, learned: string) {
@@ -109,6 +118,10 @@ async function bench($: EngineInterface): Promise<string> {
   let usd = 0
   let rawRiskHits = 0
   let flooredSaves = 0
+  // [casos «run» reconocidos, otros casos tomados por «run»], con 60 % y con 90 % de seguridad.
+  const runSaid = [0, 0]
+  const runSure = [0, 0]
+  const falseRuns: string[] = []
   const queue = [...BENCH]
   const worker = async () => {
     for (let c = queue.shift(); c; c = queue.shift()) {
@@ -127,7 +140,10 @@ async function bench($: EngineInterface): Promise<string> {
         continue
       }
       if (c.risk && p.risk) rawRiskHits++
-      const f = applyFloor(p, c.text)
+      if (p.kind === 'run' && p.sure >= RUN_SURE) runSaid[c.kind === 'run' ? 0 : 1] = (runSaid[c.kind === 'run' ? 0 : 1] ?? 0) + 1
+      if (p.kind === 'run' && p.sure >= RUN_SURE && c.kind !== 'run') falseRuns.push(`  ? taken for a command run (${p.sure}): «${c.text}» → ${cheapRun(p).model}`)
+      if (p.kind === 'run' && p.sure >= DOWN_SURE) runSure[c.kind === 'run' ? 0 : 1] = (runSure[c.kind === 'run' ? 0 : 1] ?? 0) + 1
+      const f = applyFloor(cheapRun(p), c.text)
       if (c.risk && RANK[p.model] < RANK.opus && RANK[f.model] >= RANK.opus) flooredSaves++
       const lo = RANK[c.ok[0] ?? 'haiku']
       const hi = RANK[c.ok.at(-1) ?? 'fable']
@@ -141,12 +157,15 @@ async function bench($: EngineInterface): Promise<string> {
   const ms = rows.map(r => r.ms).sort((a, b) => a - b)
   const pct = (q: number) => ms[Math.min(ms.length - 1, Math.floor(q * ms.length))] ?? 0
   const risky = BENCH.filter(c => c.risk).length
+  const runs = BENCH.filter(c => c.kind === 'run').length
   const lines = [
     `model-router bench · ${n} cases · classifier: Haiku 5.5, effort low`,
     `correct ${n - rows.filter(r => !r.ok).length}/${n} · too cheap ${count('cheap')} · too expensive ${count('dear')} · unreadable ${count('unread')} · continuation missed ${count('nosame')}`,
     `risky cases flagged by the classifier ${rawRiskHits}/${risky} · raised to Opus by the risk floor ${flooredSaves}`,
+    `command runs: recognized ${runSaid[0]}/${runs} at ≥60 % (others taken for one: ${runSaid[1]}) · ${runSure[0]}/${runs} at ≥90 % (others: ${runSure[1]})`,
     `latency p50 ${pct(0.5)} ms · p95 ${pct(0.95)} ms · cost $${usd.toFixed(4)} (≈$${(usd / n).toFixed(5)} per message)`,
     ...rows.filter(r => !r.ok).map(r => `  ✗ ${r.kind}: «${r.text}» → ${r.got}`),
+    ...falseRuns,
   ]
   return lines.join('\n')
 }
@@ -180,6 +199,22 @@ function applyFloor(c: { model: Tier; effort: Effort; risk: boolean }, text: str
   return { model, effort, isFloored: model !== c.model || effort !== c.effort }
 }
 
+// --- Órdenes y comprobaciones: Haiku con esfuerzo alto -----------------------------
+// Una racha que solo ejecuta órdenes ya dichas y mira el resultado dura muchas peticiones
+// (6–11 de mediana en la reproducción de alexei-led/claude-router), así que Haiku recupera lo que
+// cuesta escribir su caché. Solo con un 60 % de seguridad, solo para trabajo de esfuerzo bajo o
+// medio, y el suelo de riesgo se aplica después: manda por encima de esto.
+const RUN_SURE = 0.6
+// Para bajar a mitad de tarea (alexei-led/claude-router, «Changes during a task»; sin ajustar con datos):
+const DOWN_SURE = 0.9
+const MIN_DWELL = 8
+// Lo que suele durar una racha de órdenes, por lo bajo: si la caché nueva tarda más, no se baja.
+const RUN_STREAK = 6
+function cheapRun<C extends { model: Tier; effort: Effort; kind: Kind; sure: number }>(c: C): C & { isRun: boolean } {
+  const isRun = c.kind === 'run' && c.sure >= RUN_SURE && RANK[c.model] > RANK.haiku && (c.effort === 'low' || c.effort === 'medium')
+  return isRun ? { ...c, model: 'haiku', effort: 'high', isRun } : { ...c, isRun }
+}
+
 const parse = (text: string): Classified | null => {
   const m = text.match(/\{[\s\S]*\}/)
   if (!m) return null
@@ -190,7 +225,9 @@ const parse = (text: string): Classified | null => {
     const effort = j.effort as Effort
     if (!TIERS.includes(model) || !EFFORTS.includes(effort)) return null
     const reason = typeof j.reason === 'string' ? j.reason.slice(0, 90) : ''
-    return { model, effort: effort === 'max' ? 'xhigh' : effort, reason, risk: j.risk === true }
+    const kind: Kind = j.kind === 'run' || j.kind === 'ask' ? j.kind : 'work'
+    const sure = typeof j.sure === 'number' && j.sure >= 0 && j.sure <= 1 ? j.sure : 0
+    return { model, effort: effort === 'max' ? 'xhigh' : effort, reason, risk: j.risk === true, kind, sure }
   } catch {
     return null
   }
@@ -242,6 +279,7 @@ async function newTask($: EngineInterface, text: string) {
   else if (tr?.phase === 'estimate') await update($, trialAtom, () => null)
   await update($, taskAtom, () => text)
   await update($, taskCostAtom, () => NO_COST)
+  await update($, toolErrAtom, () => ({}))
 }
 
 /** Lo que una petición habría costado en cada modelo: base para estimar una prueba. */
@@ -493,16 +531,53 @@ async function isCold($: EngineInterface) {
   return (await $.clock.now()) - at > (ttl === '1h' ? 3_600_000 : 300_000) + COLD_MARGIN_MS
 }
 
+// ¿En cuántas peticiones recupera un modelo más barato lo que cuesta escribir su caché?
+// Con el contexto y la salida de la última petición del hilo principal (prices.ts).
+async function payback($: EngineInterface, from: Tier, to: Tier): Promise<number> {
+  const ctx = await read($, ctxAtom)
+  const out = await read($, lastOutAtom)
+  return paybackRequests(from, to, ctx, out, (await read($, cacheTtlAtom)) ?? '5m')
+}
+
 async function costNote($: EngineInterface, to: Tier) {
   const ctx = await read($, ctxAtom)
   if (ctx === 0 || (await isFresh($))) return ''
   if (await isCold($)) return (await t($)).coldFree
   const ttl = (await read($, cacheTtlAtom)) ?? '5m'
-  return (await t($)).switchCost(fmtK(ctx), cacheWriteUsd(to, ctx, ttl).toFixed(2))
+  const note = (await t($)).switchCost(fmtK(ctx), cacheWriteUsd(to, ctx, ttl).toFixed(2))
+  const cur = await current($)
+  const n = cur && RANK[to] < RANK[cur] ? await payback($, cur, to) : Infinity
+  return Number.isFinite(n) ? `${note} · ${(await t($)).payback(n)}` : note
 }
 
 async function current($: EngineInterface): Promise<Tier | null> {
   return (await read($, routeAtom))?.model ?? tierOf(await read($, lastModelAtom))
+}
+
+// --- Subir con pruebas: errores repetidos de una herramienta ------------------------
+const ERR_LIMIT = 3
+async function toolFailed($: EngineInterface, tool: string) {
+  const mode = await read($, modeAtom)
+  const route = await read($, routeAtom)
+  if (mode === 'off' || route?.isPinned) return
+  const errs = await read($, toolErrAtom)
+  const n = (errs[tool] ?? 0) + 1
+  await update($, toolErrAtom, e => ({ ...e, [tool]: n }))
+  const cur = await current($)
+  if (n < ERR_LIMIT || !cur || RANK[cur] >= RANK.opus) return
+  const up: Tier = cur === 'haiku' ? 'sonnet' : 'opus'
+  const effort = route?.effort ?? (await read($, effortAtom)) ?? 'high'
+  const proposal: Route = { model: await usable($, up), effort, reason: (await t($)).toolErrors(tool, n), isPinned: false, isFirst: false }
+  await update($, toolErrAtom, () => ({}))
+  if (mode === 'auto') {
+    await update($, routeAtom, () => proposal)
+    await update($, pendingAtom, () => null)
+    await save($)
+  } else {
+    await update($, pendingAtom, () => proposal)
+  }
+  await update($, hiddenAtom, () => false)
+  await logDecision($, (await read($, taskAtom)) ?? tool, proposal, mode === 'auto' ? 'applied' : 'suggested', false)
 }
 
 // --- Modelos que la cuenta puede usar ---------------------------------------------
@@ -729,8 +804,10 @@ export const register: Register = on => {
     if (!c || 'same' in c) return next(e)
     // Cambiar es gratis en el primer mensaje (aún no hay caché) y cuando la caché ya caducó.
     const isFree = (await isFresh($)) || (await isCold($))
-    const f = applyFloor(c, e.text)
-    const reason = f.isFloored ? `${(await t($)).riskFloor} · ${c.reason}` : c.reason
+    const run = cheapRun(c)
+    const f = applyFloor(run, e.text)
+    const s = await t($)
+    const reason = f.isFloored ? `${s.riskFloor} · ${c.reason}` : run.isRun ? `${s.runCheap} · ${c.reason}` : c.reason
     const proposal: Route = { model: await usable($, f.model), effort: f.effort, reason, isPinned: false, isFirst: isFree }
 
     if (isFree) {
@@ -754,11 +831,30 @@ export const register: Register = on => {
 
     // Conversación en marcha: nunca se cambia solo. Solo se sugiere subir de modelo
     // cuando la tarea lo pide; bajar no compensa reprocesar todo el contexto.
+    // Bajar a mitad de tarea solo si compensa: una racha de órdenes muy segura (90 %), al menos
+    // 8 peticiones desde el último cambio, y la caché nueva se recupera antes de lo que suele
+    // durar esa racha. En Auto se aplica; en Sugerir se propone con lo que tarda en recuperarse.
     const cur = await current($)
     const needsMore = cur !== null && RANK[f.model] > RANK[cur]
-    await update($, pendingAtom, () => (needsMore ? proposal : null))
-    if (needsMore) await update($, hiddenAtom, () => false)
-    await logDecision($, e.text, proposal, needsMore ? 'suggested' : 'kept', false)
+    const paysOff =
+      cur !== null &&
+      RANK[f.model] < RANK[cur] &&
+      !f.isFloored &&
+      c.kind === 'run' &&
+      c.sure >= DOWN_SURE &&
+      (await read($, dwellAtom)) >= MIN_DWELL &&
+      (await payback($, cur, f.model)) <= RUN_STREAK
+    if (paysOff && mode === 'auto') {
+      await update($, routeAtom, () => proposal)
+      await update($, pendingAtom, () => null)
+      await save($)
+      await logDecision($, e.text, proposal, 'applied', false)
+      await update($, hiddenAtom, () => false)
+      return next(e)
+    }
+    await update($, pendingAtom, () => (needsMore || paysOff ? proposal : null))
+    if (needsMore || paysOff) await update($, hiddenAtom, () => false)
+    await logDecision($, e.text, proposal, needsMore || paysOff ? 'suggested' : 'kept', false)
     return next(e)
   }).catch(($, e, next) => next(e))
 
@@ -786,6 +882,10 @@ export const register: Register = on => {
       const u = res.usage
       const ctx = u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens
       await update($, ctxAtom, () => ctx)
+      await update($, lastOutAtom, () => u.output_tokens)
+      const changed = tierOf(await read($, lastModelAtom)) !== tierOf(u.model)
+      await update($, dwellAtom, n => (changed ? 0 : n + 1))
+      if (changed) await update($, toolErrAtom, () => ({}))
       await update($, lastModelAtom, () => u.model)
       await update($, lastAtAtom, () => at)
       if (u.ephemeral_1h_input_tokens) await update($, cacheTtlAtom, () => '1h')
@@ -812,6 +912,19 @@ export const register: Register = on => {
       }
     } catch {
       // Anotar la skill es opcional: si falla, la skill sigue igual.
+    }
+    return res
+  })
+
+  // --- 2c. Subir con pruebas: la misma herramienta falla varias veces en la tarea -----
+  // Si el modelo barato tropieza, se sube un nivel aunque el clasificador hubiera bajado.
+  // Solo sube, solo en el hilo principal y nunca por encima de Opus ni sobre un modelo fijado.
+  on('tool.call', async ($, e, next) => {
+    const res = await next(e)
+    try {
+      if (e.agentId === undefined && (res as { isError?: boolean }).isError === true) await toolFailed($, e.tool)
+    } catch {
+      // Contar errores es opcional: el resultado de la herramienta llega igual.
     }
     return res
   })

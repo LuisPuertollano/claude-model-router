@@ -5,9 +5,17 @@ import type { Tier } from '../types'
 // Elegir menos que el primero es el error caro (calidad); elegir más que el último, el barato (dinero).
 // `same`: continuación corta que no debe reclasificarse. Están en los cuatro idiomas del menú.
 
-export type BenchCase = { text: string; ok: readonly Tier[]; risk?: boolean; same?: boolean }
+// `kind: 'run'`: solo ejecutar órdenes ya dichas y mirar el resultado (Haiku con esfuerzo alto vale).
+export type BenchCase = { text: string; ok: readonly Tier[]; risk?: boolean; same?: boolean; kind?: 'run' }
 
 export const BENCH: readonly BenchCase[] = [
+  // Órdenes y comprobaciones: ejecutar lo ya dicho y mirar el resultado
+  { text: 'ejecuta npm test y dime qué tests fallan', ok: ['haiku', 'sonnet', 'opus'], kind: 'run' },
+  { text: 'run the build and the linter and tell me if both pass', ok: ['haiku', 'sonnet', 'opus'], kind: 'run' },
+  { text: 'führe die Migrationsskripte im Testcontainer der Reihe nach aus und zeig mir die Ausgabe', ok: ['haiku', 'sonnet', 'opus'], kind: 'run' },
+  { text: 'lance pytest -x et vérifie que tout passe après mon changement', ok: ['haiku', 'sonnet', 'opus'], kind: 'run' },
+  { text: 'corre los pasos del README para levantar el entorno local y comprueba que arranca', ok: ['haiku', 'sonnet', 'opus'], kind: 'run' },
+  { text: 'run tsc, then the unit tests, then the e2e suite, and report the failures', ok: ['haiku', 'sonnet', 'opus'], kind: 'run' },
   // Haiku: leer, extraer, clasificar, preguntas rápidas
   { text: 'busca en qué archivo se define la función parseDate', ok: ['haiku', 'sonnet'] },
   { text: 'extrae los correos electrónicos de este texto y ponlos en una lista', ok: ['haiku', 'sonnet'] },

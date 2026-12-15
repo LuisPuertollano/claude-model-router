@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { expect, test } from 'claude-code/testing'
-import { cacheWriteUsd, costUsd } from './prices'
+import { cacheWriteUsd, costUsd, paybackRequests } from './prices'
 
 const usage = { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
 
@@ -501,7 +501,7 @@ test('/modelo bench mide el clasificador con los casos publicados', async ($, on
   }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const out = (await run($, 'bench')).text ?? ''
-  expect(out).toContain('model-router bench · 39 cases')
+  expect(out).toContain('model-router bench · 45 cases')
   expect(out).toMatch(/too cheap 0 · too expensive \d+ · unreadable 0 · continuation missed 0/)
   expect(out).toContain('✗ dear: «busca en qué archivo se define la función parseDate» → opus high (floor)'.replace(' high (floor)', ' medium'))
 })
@@ -683,3 +683,83 @@ test('una decisión probada caduca cuando cambia la versión del modelo', async 
   expect(systems.at(-1)).toContain('"otro informe"')
   expect(systems.at(-1)).toContain('"sin probar"')
 })
+
+// --- Ideas de alexei-led/claude-router: cambiar solo si compensa, órdenes en Haiku, subir con pruebas
+test('lo que tarda en recuperarse un cambio coincide con las cifras publicadas', async () => {
+  // 350K de contexto, 3.000 tokens de salida, caché de 1 hora (docs/routing.md de claude-router).
+  expect(paybackRequests('opus', 'haiku', 350_000, 3000, '1h')).toBe(4)
+  expect(paybackRequests('sonnet', 'haiku', 350_000, 3000, '1h')).toBe(9)
+  expect(paybackRequests('opus', 'sonnet', 350_000, 3000, '1h')).toBe(22)
+  expect(paybackRequests('sonnet', 'opus', 350_000, 3000, '1h')).toBe(Infinity)
+})
+
+test('órdenes y comprobaciones van a Haiku con esfuerzo alto, salvo con riesgo', async ($, on) => {
+  const store = engine(on, { lang: 'es' })
+  on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }))
+  let answer = '{"model":"opus","effort":"medium","risk":false,"kind":"run","sure":0.7,"reason":"r"}'
+  on('model.complete', () => ({ value: { isAnswered: true, text: answer, usage } }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await run($, 'auto')
+  await $.prompt.submit({ text: 'ejecuta npm test y dime qué tests fallan', origin: { kind: 'composer' } } as any)
+  expect((store['conv:conv-A'] as any).route).toMatchObject({ model: 'haiku', effort: 'high' })
+  expect((store['conv:conv-A'] as any).route.reason).toContain('órdenes y comprobaciones')
+
+  // Poca seguridad o trabajo de esfuerzo alto: no baja.
+  answer = '{"model":"opus","effort":"medium","risk":false,"kind":"run","sure":0.5,"reason":"r"}'
+  await run($, 'libre')
+  await $.prompt.submit({ text: 'ejecuta los pasos de despliegue que te pasé y revisa la salida', origin: { kind: 'composer' } } as any)
+  expect((store['conv:conv-A'] as any).route.model).toBe('opus')
+  answer = '{"model":"opus","effort":"high","risk":false,"kind":"run","sure":0.9,"reason":"r"}'
+  await run($, 'libre')
+  await $.prompt.submit({ text: 'ejecuta la batería completa de pruebas de integración', origin: { kind: 'composer' } } as any)
+  expect((store['conv:conv-A'] as any).route.model).toBe('opus')
+
+  // El suelo de riesgo manda por encima.
+  answer = '{"model":"opus","effort":"medium","risk":false,"kind":"run","sure":0.95,"reason":"r"}'
+  await run($, 'libre')
+  await $.prompt.submit({ text: 'ejecuta las migraciones en producción y comprueba que terminan', origin: { kind: 'composer' } } as any)
+  expect((store['conv:conv-A'] as any).route).toMatchObject({ model: 'opus', effort: 'high' })
+})
+
+test('a mitad de tarea, en auto baja solo si compensa: racha de órdenes segura, 8 peticiones y se recupera pronto', async ($, on) => {
+  const store = engine(on, { lang: 'es', 'conv:conv-A': { mode: 'auto', route: { model: 'opus', effort: 'medium', reason: 'r', isPinned: false } } })
+  ongoing(on)
+  let answer = '{"model":"opus","effort":"medium","risk":false,"kind":"run","sure":0.95,"reason":"r"}'
+  on('model.complete', () => ({ value: { isAnswered: true, text: answer, usage } }))
+  on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  for (let i = 0; i < 4; i++) await drain($, { turnId: 't', index: i, model: 'opus', messageCount: 2 })
+  // Solo 3 peticiones desde el último cambio: aún no.
+  await $.prompt.submit({ text: 'ahora ejecuta npm test y dime qué falla', origin: { kind: 'composer' } } as any)
+  expect((store['conv:conv-A'] as any).route.model).toBe('opus')
+  for (let i = 4; i < 10; i++) await drain($, { turnId: 't', index: i, model: 'opus', messageCount: 2 })
+  // Seguridad por debajo del 90 %: tampoco.
+  answer = '{"model":"opus","effort":"medium","risk":false,"kind":"run","sure":0.8,"reason":"r"}'
+  await $.prompt.submit({ text: 'vuelve a ejecutar la suite y revisa la salida', origin: { kind: 'composer' } } as any)
+  expect((store['conv:conv-A'] as any).route.model).toBe('opus')
+  // 9 peticiones, 95 % y la caché de Haiku se recupera en ~2 peticiones: baja.
+  answer = '{"model":"opus","effort":"medium","risk":false,"kind":"run","sure":0.95,"reason":"r"}'
+  await $.prompt.submit({ text: 'ejecuta el linter y luego los tests de integración', origin: { kind: 'composer' } } as any)
+  expect((store['conv:conv-A'] as any).route).toMatchObject({ model: 'haiku', effort: 'high' })
+  expect((store['log'] as any[]).at(-1)).toMatchObject({ model: 'haiku', outcome: 'applied' })
+})
+
+test('subir con pruebas: la misma herramienta falla 3 veces y sube un nivel; nunca con un modelo fijado', async ($, on) => {
+  const store = engine(on, { lang: 'es', 'conv:conv-A': { mode: 'auto', route: { model: 'haiku', effort: 'high', reason: 'r', isPinned: false } } })
+  ongoing(on)
+  on('model.complete', () => ({ value: { isAnswered: true, text: '.', usage } }))
+  on('tool.call', () => ({ result: 'exit 1', isError: true }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const bash = () => $.tool.call({ tool: 'Bash', command: 'npm test' } as any)
+  await bash()
+  await bash()
+  expect((store['conv:conv-A'] as any).route.model).toBe('haiku')
+  await bash()
+  expect((store['conv:conv-A'] as any).route).toMatchObject({ model: 'sonnet', effort: 'high' })
+  expect((store['conv:conv-A'] as any).route.reason).toContain('Bash falló 3 veces')
+
+  await run($, 'haiku') // fijado a mano: no se toca
+  for (let i = 0; i < 4; i++) await bash()
+  expect((store['conv:conv-A'] as any).route).toMatchObject({ model: 'haiku', isPinned: true })
+})
+

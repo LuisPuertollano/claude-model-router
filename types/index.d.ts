@@ -125,6 +125,12 @@ declare module 'claude-code' {
       taskCost: TaskCost
       /** La tarea actual: el último mensaje clasificado como nuevo o, con un modelo fijado, el último de 25 caracteres o más. */
       task: string | null
+      /** Tokens de salida de la última petición del hilo principal (para estimar cuándo compensa cambiar). */
+      lastOut: number
+      /** Peticiones del hilo principal desde el último cambio de modelo. */
+      dwell: number
+      /** Errores de cada herramienta en la tarea actual, en el hilo principal. */
+      toolErrors: Record<string, number>
     }
   }
 }

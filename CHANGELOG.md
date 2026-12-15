@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.8.0 — 2026-12-15
+
+Four ideas from [alexei-led/claude-router](https://github.com/alexei-led/claude-router) (MIT), with no external classifier and without lowering the risk floor:
+
+- **Commands and checks on Haiku.** The classifier also says what kind of work a message is (`run`, `ask` or `work`) and how sure it is. A command run (tests, build, linter, given steps) of low or medium effort goes to Haiku with high effort at ≥60 %. The risk floor still wins.
+- **Switch mid-task only when it pays off.** In Auto, a move down mid-task happens by itself only for a command run the classifier is ≥90 % sure of, at least 8 requests after the last switch, when the new model's cache pays back within 6 requests. In Suggest it is proposed. A suggestion to move down says in how many requests it pays back.
+- **Up on evidence.** When the same tool fails 3 times in a task, the router moves one level up (Haiku → Sonnet → Opus). In Auto this happens at once; in Suggest it is proposed. It never moves down this way, never goes above Opus and never touches a pinned model.
+- **Haiku over 100K tokens** costs 5 × its list prices. This was already in Spend and in the cost of a switch, and it is now in the payback too; the official pricing page confirms it.
+- `/modelo bench` has 6 command-run cases and reports how well the classifier recognizes them. 3 runs are in docs/verification.md. The thresholds are untuned and Haiku's quality on these runs is not measured.
+
 ## 1.7.0 — 2026-12-02
 
 - `/modelo probar sonnet|haiku`: test whether a cheaper model can do the last task. It first shows the estimated cost and after how many repeats it pays back; `/modelo probar sonnet go` then asks the conversation's model to run 3 subagents on that model, each in its own git worktree, with the original message, and to compare them with its own result against a checklist. `/modelo probar ok` saves a "tested 3/3" decision that the classifier reads as a hint for similar tasks; it expires when that model's version changes. `/modelo probar no` saves nothing.
