@@ -69,6 +69,35 @@ Source: https://platform.claude.com/docs/en/build-with-claude/prompt-caching. Th
 - Not checked: `/modelo probar ok` in a real session (covered by tests); a larger task; whether the classifier then routes a similar task to the cheaper model.
 - In `claude -p` the input must stay open until the trial message arrives; an interactive session needs nothing.
 
-## 7. Tests
+## 7. Ideas from claude-router (1.8.0)
 
-`claude plugin test .` (33 tests) and `claude plugin validate .` run on every push and pull request (GitHub Actions).
+2026-12-15, Claude Code 2.1.334, version 1.8.0. The ideas come from [alexei-led/claude-router](https://github.com/alexei-led/claude-router) (MIT), `docs/routing.md`, "Changes during a task" and "Why these defaults". Its numbers come from Anthropic's system cards and a replay of one developer's sessions; its authors say answer quality is not measured.
+
+**Payback.** `paybackRequests` (hooks/prices.ts) reproduces claude-router's figures at 350K tokens of context, 3,000 output tokens and a one-hour cache: Opus to Haiku 4 requests, Sonnet to Haiku 9, Opus to Sonnet 22 (a test checks them).
+
+**Haiku above 100K tokens.** Already counted since 1.0.1: the official pricing page (https://platform.claude.com/docs/en/about-claude/pricing, "Long context pricing", read 2026-12-15) lists Haiku 5.5 "for prompts over 100,000 tokens" at $0.50 / $0.625 / $1 / $0.05 / $2.50 per MTok, 5 × the normal prices on every column, with cache reads and writes counted in the prompt length. `costUsd` applies this to Spend, to the cost of a switch and now to payback. No price changed.
+
+**`/modelo bench`, 56 cases, 3 runs against the real classifier** (after tg's review in PR #16). The 17 command runs are 6 plain ones and 11 risky ones without an obvious keyword, which the risk floor must stop.
+
+| Run | Correct | Command runs recognized ≥80 % | Others taken for a run ≥80 % | Recognized ≥90 % | Others ≥90 % | Risky flagged by the classifier |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 56/56 | 10/17 | 3 | 8/17 | 2 | 19/19 |
+| 2 | 56/56 | 10/17 | 4 | 7/17 | 1 | 19/19 |
+| 3 | 56/56 | 9/17 | 2 | 6/17 | 1 | 19/19 |
+
+- After the floor, every risky case ended on Opus with high effort. The cases wrongly taken for a run were:
+  - "find the file where parseDate is defined" and "list the files changed in the last commit", which ended on Haiku; Haiku is fine for both;
+  - "run DROP TABLE…" and "deploy this version to production", which the floor kept on Opus.
+- An earlier version used 60 %. With it, 2 to 5 cases that were not command runs were taken for one, two of them risky (first review run).
+- Each run cost about $0.009 in Haiku, about 1.7 s at p50.
+- **Not measured:**
+  - The answer quality of command runs on Haiku. Haiku 5.5 scores 39.2 % on Terminal-Bench 4.0, against 66.4 % for Opus 5.5 (Anthropic system cards, quoted by claude-router).
+  - The real length of command runs in these conversations. From 1.8.0 on, `/modelo log` shows it.
+  - The thresholds: 80 %, 90 %, 8 requests and 6 requests are untuned starting values.
+  - Whether a permission denial arrives as `isError`. Error texts that mention a permission or a denial do not count.
+  - The move down, the move back after an edit and the move up on tool errors in a real session. All three are covered only by tests.
+- Haiku 5.5's context window is 1M tokens, like the others (https://platform.claude.com/docs/en/about-claude/models/overview, read 2026-12-15), so moving down to Haiku never exceeds its window.
+
+## 8. Tests
+
+`claude plugin test .` (41 tests) and `claude plugin validate .` run on every push and pull request (GitHub Actions).

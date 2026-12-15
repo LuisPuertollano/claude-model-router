@@ -55,3 +55,17 @@ export function cacheWriteUsd(tier: Tier, n: number, ttl: CacheTtl = '5m'): numb
     ephemeral_1h_input_tokens: ttl === '1h' ? n : 0,
   })
 }
+
+/**
+ * ¿En cuántas peticiones recupera `to` lo que cuesta escribir su caché al cambiar desde `from`?
+ * Escribir `ctx` tokens en la caché de `to`, dividido por lo que se ahorra en cada petición con la
+ * caché caliente (`ctx` leído de caché y `out` tokens de salida). Infinity si `to` no ahorra.
+ * A 350K tokens, 3.000 de salida y caché de 1 hora: de Opus a Haiku 4, de Sonnet a Haiku 9,
+ * de Opus a Sonnet 22 (las cifras de alexei-led/claude-router, docs/routing.md).
+ */
+export function paybackRequests(from: Tier, to: Tier, ctx: number, out: number, ttl: CacheTtl = '5m'): number {
+  if (ctx <= 0) return Infinity
+  const warm = (tier: Tier) => costUsd(tier, { input_tokens: 0, output_tokens: out, cache_read_input_tokens: ctx })
+  const saving = warm(from) - warm(to)
+  return saving > 0 ? Math.ceil(cacheWriteUsd(to, ctx, ttl) / saving) : Infinity
+}

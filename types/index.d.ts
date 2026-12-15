@@ -125,6 +125,18 @@ declare module 'claude-code' {
       taskCost: TaskCost
       /** La tarea actual: el último mensaje clasificado como nuevo o, con un modelo fijado, el último de 25 caracteres o más. */
       task: string | null
+      /** Tokens de salida de las últimas 8 peticiones del hilo principal (para estimar cuándo compensa cambiar). */
+      outs: number[]
+      /** Peticiones del hilo principal desde el último cambio de modelo. */
+      dwell: number
+      /** Errores de Bash y Edit en la tarea actual (herramienta y comienzo del error), y si hubo una edición después. */
+      toolErrors: Record<string, boolean>
+      /** Ruta a la que volver si una racha de órdenes en Haiku acaba editando ficheros; null sin racha. */
+      runFrom: Route | null
+      /** Peticiones del hilo principal desde que empezó la racha de órdenes. */
+      runSteps: number
+      /** Checkpoint: el último Bash del hilo principal fue bien y no hubo Edit, Write ni Agent después. */
+      checkpoint: boolean
     }
   }
 }

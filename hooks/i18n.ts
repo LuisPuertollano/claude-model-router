@@ -32,6 +32,11 @@ export type Strings = {
   riskFloor: string
   suggested: string
   switchCost: (tokens: string, usd: string) => string
+  payback: (n: number) => string
+  runCheap: string
+  toolErrors: (tool: string) => string
+  runEdit: string
+  logStreaks: (n: number, median: number) => string
   coldFree: string
   apply: string
   keep: string
@@ -79,7 +84,7 @@ const es: Strings = {
   toast: {
     off: 'Enrutador apagado en esta conversación: manda el modelo de la app.',
     sugerir: 'Sugerir, en esta conversación: nada cambia sin tu «Cambiar».',
-    auto: 'Auto en esta conversación: elige en el primer mensaje; luego solo sugiere.',
+    auto: 'Auto en esta conversación: elige en el primer mensaje; luego sugiere, salvo cuando bajar compensa o una herramienta falla una y otra vez.',
   },
   toastPin: (m, e, c) => `Esta conversación queda en ${m} · ${e}${c ? ` (${c})` : ''}.`,
   toastLang: 'Idioma: español',
@@ -90,12 +95,17 @@ const es: Strings = {
   riskFloor: 'riesgo: mínimo Opus',
   suggested: 'Sugerido',
   switchCost: (k, usd) => `cambiar reprocesa ~${k} tokens de contexto (≈$${usd})`,
+  payback: n => `se recupera en ~${n} ${n === 1 ? 'petición' : 'peticiones'}`,
+  runCheap: 'órdenes y comprobaciones',
+  toolErrors: tool => `${tool} repitió el mismo error tras una edición: sube un nivel`,
+  runEdit: 'la racha de órdenes empezó a editar: vuelve al modelo de antes',
+  logStreaks: (n, m) => `rachas de órdenes: ${n}, mediana ${m} peticiones`,
   coldFree: 'la caché ya caducó: cambiar no cuesta más',
   apply: 'Cambiar',
   keep: 'Seguir igual',
   cmdMode: m =>
     ({
-      auto: 'model-router en modo auto en esta conversación: elige en el primer mensaje; después solo sugiere.',
+      auto: 'model-router en modo auto en esta conversación: elige en el primer mensaje; después sugiere, salvo cuando bajar compensa o una herramienta falla una y otra vez.',
       sugerir: 'model-router en modo sugerir en esta conversación: nada cambia sin «Cambiar».',
       off: 'model-router apagado en esta conversación: manda el modelo de la app.',
     })[m],
@@ -152,7 +162,7 @@ const en: Strings = {
   toast: {
     off: "Router off in this conversation: the app's model is used.",
     sugerir: 'Suggest, in this conversation: nothing changes until you press “Switch”.',
-    auto: 'Auto in this conversation: picks on the first message, then only suggests.',
+    auto: 'Auto in this conversation: picks on the first message, then suggests, except when moving down pays off or a tool keeps failing.',
   },
   toastPin: (m, e, c) => `This conversation now runs on ${m} · ${e}${c ? ` (${c})` : ''}.`,
   toastLang: 'Language: English',
@@ -163,12 +173,17 @@ const en: Strings = {
   riskFloor: 'risky: at least Opus',
   suggested: 'Suggested',
   switchCost: (k, usd) => `switching re-processes ~${k} context tokens (≈$${usd})`,
+  payback: n => `pays back in ~${n} ${n === 1 ? 'request' : 'requests'}`,
+  runCheap: 'commands and checks',
+  toolErrors: tool => `${tool} repeated the same error after an edit: one level up`,
+  runEdit: 'the command run started editing: back to the previous model',
+  logStreaks: (n, m) => `command runs: ${n}, median ${m} requests`,
   coldFree: 'the cache has expired: switching costs nothing extra',
   apply: 'Switch',
   keep: 'Keep',
   cmdMode: m =>
     ({
-      auto: 'model-router set to auto in this conversation: picks on the first message, then only suggests.',
+      auto: 'model-router set to auto in this conversation: picks on the first message, then suggests, except when moving down pays off or a tool keeps failing.',
       sugerir: 'model-router set to suggest in this conversation: nothing changes until you press “Switch”.',
       off: "model-router off in this conversation: the app's model is used.",
     })[m],
@@ -225,7 +240,7 @@ const de: Strings = {
   toast: {
     off: 'Router in dieser Unterhaltung aus: es gilt das Modell der App.',
     sugerir: 'Vorschlagen, in dieser Unterhaltung: nichts ändert sich ohne „Wechseln“.',
-    auto: 'Auto in dieser Unterhaltung: wählt bei der ersten Nachricht, danach nur Vorschläge.',
+    auto: 'Auto in dieser Unterhaltung: wählt bei der ersten Nachricht, danach Vorschläge, außer wenn sich ein Wechsel nach unten lohnt oder ein Werkzeug immer wieder fehlschlägt.',
   },
   toastPin: (m, e, c) => `Diese Unterhaltung läuft jetzt auf ${m} · ${e}${c ? ` (${c})` : ''}.`,
   toastLang: 'Sprache: Deutsch',
@@ -236,12 +251,17 @@ const de: Strings = {
   riskFloor: 'riskant: mindestens Opus',
   suggested: 'Vorschlag',
   switchCost: (k, usd) => `Wechsel verarbeitet ~${k} Kontext-Tokens neu (≈$${usd})`,
+  payback: n => `holt sich in ~${n} ${n === 1 ? 'Anfrage' : 'Anfragen'} zurück`,
+  runCheap: 'Befehle und Prüfungen',
+  toolErrors: tool => `${tool} wiederholte nach einer Änderung denselben Fehler: eine Stufe höher`,
+  runEdit: 'die Befehlsserie hat angefangen zu editieren: zurück zum vorherigen Modell',
+  logStreaks: (n, m) => `Befehlsserien: ${n}, Median ${m} Anfragen`,
   coldFree: 'Cache abgelaufen: Wechseln kostet nichts extra',
   apply: 'Wechseln',
   keep: 'Beibehalten',
   cmdMode: m =>
     ({
-      auto: 'model-router in dieser Unterhaltung auf Auto: wählt bei der ersten Nachricht, danach nur Vorschläge.',
+      auto: 'model-router in dieser Unterhaltung auf Auto: wählt bei der ersten Nachricht, danach Vorschläge, außer wenn sich ein Wechsel nach unten lohnt oder ein Werkzeug immer wieder fehlschlägt.',
       sugerir: 'model-router in dieser Unterhaltung auf Vorschlagen: nichts ändert sich ohne „Wechseln“.',
       off: 'model-router in dieser Unterhaltung aus: es gilt das Modell der App.',
     })[m],
@@ -298,7 +318,7 @@ const fr: Strings = {
   toast: {
     off: "Routeur désactivé dans cette conversation : le modèle de l'app est utilisé.",
     sugerir: 'Suggérer, dans cette conversation : rien ne change sans « Changer ».',
-    auto: 'Auto dans cette conversation : choisit au premier message, puis suggère seulement.',
+    auto: 'Auto dans cette conversation : choisit au premier message, puis suggère, sauf quand descendre est rentable ou qu’un outil échoue encore et encore.',
   },
   toastPin: (m, e, c) => `Cette conversation passe sur ${m} · ${e}${c ? ` (${c})` : ''}.`,
   toastLang: 'Langue : français',
@@ -309,12 +329,17 @@ const fr: Strings = {
   riskFloor: 'risqué : au moins Opus',
   suggested: 'Suggéré',
   switchCost: (k, usd) => `changer retraite ~${k} tokens de contexte (≈$${usd})`,
+  payback: n => `rentabilisé en ~${n} ${n === 1 ? 'requête' : 'requêtes'}`,
+  runCheap: 'commandes et vérifications',
+  toolErrors: tool => `${tool} a répété la même erreur après une modification : un niveau au-dessus`,
+  runEdit: 'la série de commandes a commencé à modifier : retour au modèle précédent',
+  logStreaks: (n, m) => `séries de commandes : ${n}, médiane ${m} requêtes`,
   coldFree: 'le cache a expiré : changer ne coûte rien de plus',
   apply: 'Changer',
   keep: 'Garder',
   cmdMode: m =>
     ({
-      auto: 'model-router en auto dans cette conversation : choisit au premier message, puis suggère seulement.',
+      auto: 'model-router en auto dans cette conversation : choisit au premier message, puis suggère, sauf quand descendre est rentable ou qu’un outil échoue encore et encore.',
       sugerir: 'model-router en suggestion dans cette conversation : rien ne change sans « Changer ».',
       off: "model-router désactivé dans cette conversation : le modèle de l'app est utilisé.",
     })[m],
