@@ -34,7 +34,9 @@ export type Strings = {
   switchCost: (tokens: string, usd: string) => string
   payback: (n: number) => string
   runCheap: string
-  toolErrors: (tool: string, n: number) => string
+  toolErrors: (tool: string) => string
+  runEdit: string
+  logStreaks: (n: number, median: number) => string
   coldFree: string
   apply: string
   keep: string
@@ -95,7 +97,9 @@ const es: Strings = {
   switchCost: (k, usd) => `cambiar reprocesa ~${k} tokens de contexto (≈$${usd})`,
   payback: n => `se recupera en ~${n} ${n === 1 ? 'petición' : 'peticiones'}`,
   runCheap: 'órdenes y comprobaciones',
-  toolErrors: (tool, n) => `${tool} falló ${n} veces: sube un nivel`,
+  toolErrors: tool => `${tool} repitió el mismo error tras una edición: sube un nivel`,
+  runEdit: 'la racha de órdenes empezó a editar: vuelve al modelo de antes',
+  logStreaks: (n, m) => `rachas de órdenes: ${n}, mediana ${m} peticiones`,
   coldFree: 'la caché ya caducó: cambiar no cuesta más',
   apply: 'Cambiar',
   keep: 'Seguir igual',
@@ -171,7 +175,9 @@ const en: Strings = {
   switchCost: (k, usd) => `switching re-processes ~${k} context tokens (≈$${usd})`,
   payback: n => `pays back in ~${n} ${n === 1 ? 'request' : 'requests'}`,
   runCheap: 'commands and checks',
-  toolErrors: (tool, n) => `${tool} failed ${n} times: one level up`,
+  toolErrors: tool => `${tool} repeated the same error after an edit: one level up`,
+  runEdit: 'the command run started editing: back to the previous model',
+  logStreaks: (n, m) => `command runs: ${n}, median ${m} requests`,
   coldFree: 'the cache has expired: switching costs nothing extra',
   apply: 'Switch',
   keep: 'Keep',
@@ -247,7 +253,9 @@ const de: Strings = {
   switchCost: (k, usd) => `Wechsel verarbeitet ~${k} Kontext-Tokens neu (≈$${usd})`,
   payback: n => `holt sich in ~${n} ${n === 1 ? 'Anfrage' : 'Anfragen'} zurück`,
   runCheap: 'Befehle und Prüfungen',
-  toolErrors: (tool, n) => `${tool} ist ${n}-mal fehlgeschlagen: eine Stufe höher`,
+  toolErrors: tool => `${tool} wiederholte nach einer Änderung denselben Fehler: eine Stufe höher`,
+  runEdit: 'die Befehlsserie hat angefangen zu editieren: zurück zum vorherigen Modell',
+  logStreaks: (n, m) => `Befehlsserien: ${n}, Median ${m} Anfragen`,
   coldFree: 'Cache abgelaufen: Wechseln kostet nichts extra',
   apply: 'Wechseln',
   keep: 'Beibehalten',
@@ -323,7 +331,9 @@ const fr: Strings = {
   switchCost: (k, usd) => `changer retraite ~${k} tokens de contexte (≈$${usd})`,
   payback: n => `rentabilisé en ~${n} ${n === 1 ? 'requête' : 'requêtes'}`,
   runCheap: 'commandes et vérifications',
-  toolErrors: (tool, n) => `${tool} a échoué ${n} fois : un niveau au-dessus`,
+  toolErrors: tool => `${tool} a répété la même erreur après une modification : un niveau au-dessus`,
+  runEdit: 'la série de commandes a commencé à modifier : retour au modèle précédent',
+  logStreaks: (n, m) => `séries de commandes : ${n}, médiane ${m} requêtes`,
   coldFree: 'le cache a expiré : changer ne coûte rien de plus',
   apply: 'Changer',
   keep: 'Garder',

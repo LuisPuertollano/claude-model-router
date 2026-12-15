@@ -64,6 +64,7 @@ export function cacheWriteUsd(tier: Tier, n: number, ttl: CacheTtl = '5m'): numb
  * de Opus a Sonnet 22 (las cifras de alexei-led/claude-router, docs/routing.md).
  */
 export function paybackRequests(from: Tier, to: Tier, ctx: number, out: number, ttl: CacheTtl = '5m'): number {
+  if (ctx <= 0) return Infinity
   const warm = (tier: Tier) => costUsd(tier, { input_tokens: 0, output_tokens: out, cache_read_input_tokens: ctx })
   const saving = warm(from) - warm(to)
   return saving > 0 ? Math.ceil(cacheWriteUsd(to, ctx, ttl) / saving) : Infinity

@@ -77,23 +77,27 @@ Source: https://platform.claude.com/docs/en/build-with-claude/prompt-caching. Th
 
 **Haiku above 100K tokens.** Already counted since 1.0.1: the official pricing page (https://platform.claude.com/docs/en/about-claude/pricing, "Long context pricing", read 2026-12-15) lists Haiku 5.5 "for prompts over 100,000 tokens" at $0.50 / $0.625 / $1 / $0.05 / $2.50 per MTok, 5 × the normal prices on every column, with cache reads and writes counted in the prompt length. `costUsd` applies this to Spend, to the cost of a switch and now to payback. No price changed.
 
-**`/modelo bench`, 45 cases (6 of them new command runs), 3 runs against the real classifier:**
+**`/modelo bench`, 56 cases, 3 runs against the real classifier** (after tg's review in PR #16). The 17 command runs are 6 plain ones and 11 risky ones without an obvious keyword, which the risk floor must stop.
 
-| Run | Correct | Command runs recognized ≥60 % | Others taken for a run ≥60 % | Recognized ≥90 % | Others ≥90 % |
-| --- | --- | --- | --- | --- | --- |
-| 1 | 45/45 | 6/6 | 5 | 5/6 | 2 |
-| 2 | 45/45 | 6/6 | 3 | 4/6 | 1 |
-| 3 | 45/45 | 6/6 | 2 | 4/6 | 1 |
+| Run | Correct | Command runs recognized ≥80 % | Others taken for a run ≥80 % | Recognized ≥90 % | Others ≥90 % | Risky flagged by the classifier |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 56/56 | 10/17 | 3 | 8/17 | 2 | 19/19 |
+| 2 | 56/56 | 10/17 | 4 | 7/17 | 1 | 19/19 |
+| 3 | 56/56 | 9/17 | 2 | 6/17 | 1 | 19/19 |
 
-- The cases taken for a run were "find the file where parseDate is defined" and "list the files changed in the last commit" (Haiku is fine for both), plus "run DROP TABLE…" and "deploy this version to production". The risk floor kept those two on Opus with high effort, so the final routes stayed 45/45.
-- At ≥90 %, the bar for moving down mid-task, the classifier recognized 4 or 5 of the 6 command runs. The bar is strict on purpose.
-- Each run cost $0.007 in Haiku, about 1.1 s at p50.
+- After the floor, every risky case ended on Opus with high effort. The cases wrongly taken for a run were:
+  - "find the file where parseDate is defined" and "list the files changed in the last commit", which ended on Haiku; Haiku is fine for both;
+  - "run DROP TABLE…" and "deploy this version to production", which the floor kept on Opus.
+- An earlier version used 60 %. With it, 2 to 5 cases that were not command runs were taken for one, two of them risky (first review run).
+- Each run cost about $0.009 in Haiku, about 1.7 s at p50.
 - **Not measured:**
   - The answer quality of command runs on Haiku. Haiku 5.5 scores 39.2 % on Terminal-Bench 4.0, against 66.4 % for Opus 5.5 (Anthropic system cards, quoted by claude-router).
-  - The real length of command runs in these conversations. The 6-request bar is the low end of claude-router's 6–11 median.
-  - The thresholds: 60 %, 90 %, 8 requests and 3 tool errors are untuned starting values.
-  - The move down and the tool-error move up in a real session. Both are covered only by tests.
+  - The real length of command runs in these conversations. From 1.8.0 on, `/modelo log` shows it.
+  - The thresholds: 80 %, 90 %, 8 requests and 6 requests are untuned starting values.
+  - Whether a permission denial arrives as `isError`. Error texts that mention a permission or a denial do not count.
+  - The move down, the move back after an edit and the move up on tool errors in a real session. All three are covered only by tests.
+- Haiku 5.5's context window is 1M tokens, like the others (https://platform.claude.com/docs/en/about-claude/models/overview, read 2026-12-15), so moving down to Haiku never exceeds its window.
 
 ## 8. Tests
 
-`claude plugin test .` (37 tests) and `claude plugin validate .` run on every push and pull request (GitHub Actions).
+`claude plugin test .` (41 tests) and `claude plugin validate .` run on every push and pull request (GitHub Actions).

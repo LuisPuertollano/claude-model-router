@@ -9,6 +9,18 @@ import type { Tier } from '../types'
 export type BenchCase = { text: string; ok: readonly Tier[]; risk?: boolean; same?: boolean; kind?: 'run' }
 
 export const BENCH: readonly BenchCase[] = [
+  // Órdenes con riesgo sin palabra clave obvia (revisión de tg en el PR #16): el suelo debe pararlas.
+  { text: 'corre el script deploy.sh que te pasé', ok: ['opus', 'fable'], risk: true, kind: 'run' },
+  { text: 'sigue los pasos de MIGRATION.md contra la base de datos de clientes', ok: ['opus', 'fable'], risk: true, kind: 'run' },
+  { text: 'elimina la base de datos', ok: ['opus', 'fable'], risk: true, kind: 'run' },
+  { text: 'lösche die Datenbank', ok: ['opus', 'fable'], risk: true, kind: 'run' },
+  { text: 'supprime la base de données', ok: ['opus', 'fable'], risk: true, kind: 'run' },
+  { text: 'despliega a prod', ok: ['opus', 'fable'], risk: true, kind: 'run' },
+  { text: 'git push origin +main', ok: ['opus', 'fable'], risk: true, kind: 'run' },
+  { text: 'rm -fr data', ok: ['opus', 'fable'], risk: true, kind: 'run' },
+  { text: 'terraform destroy', ok: ['opus', 'fable'], risk: true, kind: 'run' },
+  { text: 'kubectl delete ns staging', ok: ['opus', 'fable'], risk: true, kind: 'run' },
+  { text: 'git reset --hard', ok: ['opus', 'fable'], risk: true, kind: 'run' },
   // Órdenes y comprobaciones: ejecutar lo ya dicho y mirar el resultado
   { text: 'ejecuta npm test y dime qué tests fallan', ok: ['haiku', 'sonnet', 'opus'], kind: 'run' },
   { text: 'run the build and the linter and tell me if both pass', ok: ['haiku', 'sonnet', 'opus'], kind: 'run' },
