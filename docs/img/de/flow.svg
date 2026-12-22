@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="880" height="300" viewBox="0 0 880 300" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="396" viewBox="0 0 880 396" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
   <title>Wann es von selbst wechselt und wann es fragt</title>
   <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8a877f"/></marker></defs>
-  <rect width="880" height="300" rx="16" fill="#f6f5f2"/>
+  <rect width="880" height="396" rx="16" fill="#f6f5f2"/>
   <rect x="16" y="40" width="180" height="70" rx="12" fill="#ffffff" stroke="#d9d6cf"/>
   <text x="106" y="70" font-size="15" font-weight="600" text-anchor="middle" fill="#2b2a27">Deine Nachricht</text>
   <text x="106" y="92" font-size="13" text-anchor="middle" fill="#8a877f">Haiku klassifiziert sie (~1 s)</text>
@@ -22,10 +22,15 @@
   <path d="M530 110 V178 H660" fill="none" stroke="#d97757" stroke-width="1.6" marker-end="url(#a)"/>
   <text x="542" y="168" font-size="13" text-anchor="start" fill="#9c3f1f">ja</text>
   <rect x="660" y="135" width="204" height="86" rx="12" fill="#fbe9df" stroke="#d97757"/>
-  <text x="762" y="161" font-size="14" font-weight="600" text-anchor="middle" fill="#9c3f1f">Schlägt nur vor</text>
-  <text x="762" y="183" font-size="12" text-anchor="middle" fill="#9c3f1f">ein größeres Modell, mit den</text>
-  <text x="762" y="203" font-size="12" text-anchor="middle" fill="#9c3f1f">Tokens, die es kosten würde</text>
-  <text x="20" y="246" font-size="13" text-anchor="start" fill="#5f5c55">Kein Cache zu verlieren: bei der ersten Nachricht oder wenn er abgelaufen ist (5 Min. oder 1 h).</text>
-  <text x="20" y="266" font-size="13" text-anchor="start" fill="#5f5c55">Nur den Aufwand zu ändern, verarbeitet den Kontext nie neu.</text>
-  <text x="20" y="286" font-size="13" text-anchor="start" fill="#5f5c55">Subagenten starten mit eigenem Kontext und können mit Haiku oder Sonnet laufen.</text>
+  <text x="762" y="161" font-size="14" font-weight="600" text-anchor="middle" fill="#9c3f1f">Schlägt vor, wechselt nicht</text>
+  <text x="762" y="183" font-size="12" text-anchor="middle" fill="#9c3f1f">mit den Tokens, die es kostet</text>
+  <text x="762" y="203" font-size="12" text-anchor="middle" fill="#9c3f1f">(Auto: Ausnahmen unten)</text>
+  <text x="20" y="252" font-size="13" font-weight="600" text-anchor="start" fill="#9c3f1f">In Auto, mitten in der Aufgabe (Ideen aus claude-router):</text>
+  <text x="20" y="274" font-size="13" text-anchor="start" fill="#5f5c55">• Von selbst nach unten: Befehlsserie mit 90 % Sicherheit, erfolgreiches Bash, 8 Anfragen, nach ≤ 6 zurück.</text>
+  <text x="20" y="294" font-size="13" text-anchor="start" fill="#5f5c55">• Zurück zum vorigen Modell, wenn die Serie anfängt, Dateien zu ändern.</text>
+  <text x="20" y="314" font-size="13" text-anchor="start" fill="#5f5c55">• Eine Stufe nach oben, wenn Bash oder Edit nach einer Änderung denselben Fehler wiederholen.</text>
+  <path d="M20 324 H860" stroke="#d9d6cf" stroke-width="1"/>
+  <text x="20" y="336" font-size="13" text-anchor="start" fill="#5f5c55">Kein Cache zu verlieren: bei der ersten Nachricht oder wenn er abgelaufen ist (5 Min. oder 1 h).</text>
+  <text x="20" y="356" font-size="13" text-anchor="start" fill="#5f5c55">Nur den Aufwand zu ändern, verarbeitet den Kontext nie neu.</text>
+  <text x="20" y="376" font-size="13" text-anchor="start" fill="#5f5c55">Subagenten starten mit eigenem Kontext (Haiku oder Sonnet); die Risiko-Untergrenze gilt auch für sie.</text>
 </svg>
