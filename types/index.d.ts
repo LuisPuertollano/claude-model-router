@@ -65,7 +65,7 @@ export type Decision = {
   skill?: string
   /** Probado con `/modelo probar` y aprobado por ti (desde la 1.7): «3/3». */
   tested?: string
-  /** Versión del modelo probado («Sonnet 5.5»): la decisión caduca si cambia. */
+  /** Versión del modelo probado («Sonnet 5.6»): la decisión caduca si cambia. */
   version?: string
 }
 

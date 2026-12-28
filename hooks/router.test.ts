@@ -102,7 +102,7 @@ test('al volver a una conversación recupera su modo y su modelo', async ($, on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const status = await run($, '')
   expect(status.text).toContain('modo auto')
-  expect(status.text).toContain('Opus 5.5 · high (pin)')
+  expect(status.text).toContain('Opus 5.6 · high (pin)')
 })
 
 test('el botón del pie y su menú cambian el modo de la conversación y el idioma', async ($, on) => {
@@ -602,7 +602,7 @@ test('/modelo probar: enseña el coste, lanza la prueba y guarda «probado 3/3»
     proposed: 'opus',
     chosen: 'sonnet',
     tested: '3/3',
-    version: 'Sonnet 5.5',
+    version: 'Sonnet 5.6',
   })
   expect((store['conv:conv-A'] as any).trial).toBeUndefined()
 
@@ -672,8 +672,8 @@ test('una tarea nueva sin veredicto devuelve el gasto a su sitio, y el veredicto
 })
 
 test('una decisión probada caduca cuando cambia la versión del modelo', async ($, on) => {
-  const old = { text: 'informe', proposed: 'opus', proposedEffort: 'high', chosen: 'sonnet', chosenEffort: 'high', at: 1, tested: '3/3', version: 'Sonnet 5.4' }
-  const now = { ...old, text: 'otro informe', version: 'Sonnet 5.5' }
+  const old = { text: 'informe', proposed: 'opus', proposedEffort: 'high', chosen: 'sonnet', chosenEffort: 'high', at: 1, tested: '3/3', version: 'Sonnet 5.5' }
+  const now = { ...old, text: 'otro informe', version: 'Sonnet 5.6' }
   const plain = { ...old, text: 'sin probar', tested: undefined, version: undefined }
   engine(on, { decisions: [old, now, plain] })
   const systems: string[] = []

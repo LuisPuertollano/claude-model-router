@@ -54,8 +54,8 @@ const EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
 const RANK: Record<Tier, number> = { haiku: 0, sonnet: 1, opus: 2, fable: 3 }
 const LABEL: Record<Tier, string> = {
   haiku: 'Haiku 5.5',
-  sonnet: 'Sonnet 5.5',
-  opus: 'Opus 5.5',
+  sonnet: 'Sonnet 5.6',
+  opus: 'Opus 5.6',
   fable: 'Fable 5.2',
 }
 const SHORT: Record<Tier, string> = { haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus', fable: 'Fable' }
