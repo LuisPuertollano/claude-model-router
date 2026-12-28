@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.1 — 2026-12-28
+
+- **Model names up to date:** the menu, the status line and the `model-advisor` skill say Sonnet 5.6 and Opus 5.6. The router picks models by alias (`sonnet`, `opus`), so which model runs does not change. Because the name is also the version a tested decision belongs to, decisions tested on Sonnet 5.5 or Opus 5.5 expire, as designed.
+- Prices checked again against the official page on 2026-12-28: no price changed.
+- `/modelo bench` before and after gives the same result (56/56); the classifier is still Haiku 5.5.
+
 ## 1.8.0 — 2026-12-15
 
 Four ideas from [alexei-led/claude-router](https://github.com/alexei-led/claude-router) (MIT), with no external classifier and without lowering the risk floor:

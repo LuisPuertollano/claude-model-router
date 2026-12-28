@@ -17,8 +17,8 @@ Anthropic's guide: models know different amounts; effort is how hard they try. E
 | Model | Use it for |
 | --- | --- |
 | **Haiku 5.5** | Simple, repetitive, easy to check: classify, tag, extract, summarize a given text, quick factual questions. Weak when judgment is needed. |
-| **Sonnet 5.5** | Scoped work whose finished result fits in one sentence: fill a template, a routine email, a fixed-format report, everyday docs, sheets and slides, a skill with a fixed workflow, interactive chat. |
-| **Opus 5.5** | The default and the answer when unsure: research, analysis, writing that needs judgment, checking figures against sources, complex financial models, driving the browser or computer. |
+| **Sonnet 5.6** | Scoped work whose finished result fits in one sentence: fill a template, a routine email, a fixed-format report, everyday docs, sheets and slides, a skill with a fixed workflow, interactive chat. |
+| **Opus 5.6** | The default and the answer when unsure: research, analysis, writing that needs judgment, checking figures against sources, complex financial models, driving the browser or computer. |
 | **Fable 5.2** | Only ambitious, open-ended work with no set path where a wrong conclusion is costly: deep market research, a year of data, a full migration plan. Twice the price of Opus. |
 
 Quick test for Sonnet: *can the person say what "done" looks like in one sentence?* If yes, Sonnet is enough.
@@ -38,7 +38,7 @@ Quick test for Sonnet: *can the person say what "done" looks like in one sentenc
 
 Format, translated into the person's language:
 
-> **Model:** Sonnet 5.5 · medium. *Why:* fixed-format report from given data.
+> **Model:** Sonnet 5.6 · medium. *Why:* fixed-format report from given data.
 
 If the current model already fits, say so in the same line and carry on with the task. Do not repeat the recommendation on later turns of the same conversation unless the task changes a lot.
 

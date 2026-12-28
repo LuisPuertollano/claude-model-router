@@ -1,7 +1,7 @@
 import type { Tier } from '../types'
 
 // Precios de la API de Anthropic en dólares por millón de tokens.
-// Fuente: https://platform.claude.com/docs/en/about-claude/pricing (comprobado el 2026-12-01).
+// Fuente: https://platform.claude.com/docs/en/about-claude/pricing (comprobado el 2026-12-28).
 // Es el único sitio con precios: cuando cambien, se actualiza aquí y nada más.
 // Escribir en caché cuesta 1,25 × la entrada si dura 5 minutos y 2 × si dura 1 hora;
 // Claude Code suele escribir con 1 hora, y el uso de cada petición dice cuánto de cada.
